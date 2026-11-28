@@ -1,0 +1,226 @@
+.runway {
+  display: grid;
+  gap: var(--space-4);
+}
+.bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 24px;
+}
+.part {
+  min-width: 4px;
+  border-radius: 4px;
+  transition: filter 150ms;
+}
+.part:hover {
+  filter: brightness(1.15);
+}
+.committed {
+  background: var(--mark-committed);
+}
+.planned {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--mark-committed) 0 4px,
+    color-mix(in srgb, var(--mark-committed) 40%, var(--surface)) 4px 8px
+  );
+}
+.currency {
+  background: var(--mark-currency);
+}
+.reserve {
+  background: var(--mark-reserve);
+}
+.free {
+  background: var(--mark-free);
+}
+.fines {
+  background: var(--mark-fines);
+}
+.empty {
+  background: var(--mark-track);
+}
+.overhang {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  bottom: -3px;
+  border: 1.5px solid var(--mark-over);
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--mark-over) 55%, transparent) 0 4px,
+    transparent 4px 9px
+  );
+  pointer-events: none;
+}
+.balanceLine {
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.balanceLabel {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.legendItem {
+  display: grid;
+  gap: 0;
+}
+.legendItem[data-empty] {
+  opacity: 0.55;
+}
+.legendItem dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.legendItem dd {
+  margin: 0;
+}
+.legendValue {
+  padding-left: 18px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.danger {
+  color: var(--danger);
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+}
+.overSwatch {
+  border: 2px solid var(--mark-over);
+  background: repeating-linear-gradient(45deg, var(--mark-over) 0 2px, transparent 2px 4px);
+}
+
+.spend {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.spendPlot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+  padding-top: 20px;
+  border-bottom: 1px solid var(--border-2);
+}
+.spendTick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.spendColumn {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  border-radius: 6px;
+  outline-offset: 0;
+}
+.spendColumn:hover,
+.spendColumn:focus-visible {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.spendBar {
+  width: min(100%, 24px);
+  border-radius: 4px 4px 0 0;
+  background: var(--mark-neutral);
+  transition: height 500ms var(--ease-out);
+}
+.spendBar[data-current] {
+  background: var(--primary);
+}
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 5;
+  display: none;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tooltip strong {
+  color: var(--text);
+}
+.spendColumn:hover .tooltip,
+.spendColumn:focus-visible .tooltip {
+  display: grid;
+}
+.spendColumn:first-of-type .tooltip {
+  left: 0;
+  transform: none;
+}
+.spendColumn:last-child .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.spendAxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.meter {
+  --tone: var(--slate);
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--tone) 18%, var(--surface-2));
+}
+.meterSpent {
+  border-radius: var(--radius-full);
+  background: var(--tone);
+}
+.meterOpen {
+  border-radius: var(--radius-full);
+  background: repeating-linear-gradient(135deg, var(--tone) 0 3px, transparent 3px 6px);
+}
+.meter[data-over] {
+  --tone: var(--danger);
+}

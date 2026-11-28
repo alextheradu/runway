@@ -1,0 +1,19 @@
+.landing {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: clamp(var(--space-6), 12vh, 140px) clamp(var(--space-4), 4vw, var(--space-6)) var(--space-7);
+}
+.title {
+  font-size: clamp(32px, 5vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.lede {
+  color: var(--text-2);
+  font-size: var(--text-lg);
+}

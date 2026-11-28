@@ -1,0 +1,264 @@
+.frame {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100dvh;
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.main {
+  min-width: 0;
+  padding: var(--space-5) clamp(var(--space-4), 3vw, var(--space-6)) var(--space-7);
+}
+.content {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 0 var(--space-2);
+  text-decoration: none;
+}
+.logoMark {
+  width: 24px;
+  height: 24px;
+}
+.logoText {
+  font-size: var(--text-md);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  text-decoration: none;
+  transition: border-color 150ms;
+}
+.switcher:hover {
+  border-color: var(--border-3);
+}
+.orgLogo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface-3);
+  object-fit: cover;
+}
+.switcherText {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.switcherName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switcherSub {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switcherChevron {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.navItem {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.navItem:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.navItem[aria-current="page"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.navBadge {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.navItem[aria-current="page"] .navBadge {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.sidebarFoot {
+  margin-top: auto;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-1) 0;
+  border-top: 1px solid var(--border);
+}
+.avatar {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.userText {
+  display: grid;
+  min-width: 0;
+  margin-right: auto;
+  line-height: 1.25;
+}
+.userName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.userEmail {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.themeToggle {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.themeToggle:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-4) clamp(var(--space-4), 4vw, var(--space-6));
+}
+.topBar .user {
+  padding-top: 0;
+  border-top: 0;
+}
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-3) clamp(var(--space-4), 4vw, var(--space-6)) var(--space-7);
+}
+
+.skeleton {
+  border-radius: var(--radius-lg);
+  background: var(--surface-3);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.skeletonStack {
+  display: grid;
+  gap: var(--space-4);
+}
+.skeletonTitle {
+  width: 240px;
+  height: 36px;
+}
+.skeletonHero {
+  height: 200px;
+}
+.skeletonBody {
+  height: 300px;
+}
+
+@media (max-width: 860px) {
+  .frame {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    gap: var(--space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebarFoot {
+    margin-top: 0;
+  }
+  .nav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .main {
+    padding-top: var(--space-4);
+  }
+}

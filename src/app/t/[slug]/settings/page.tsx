@@ -1,0 +1,86 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { isStaffEmail } from "@/lib/access";
+import { isStaff } from "@/lib/auth/session";
+import { accessPolicy } from "@/lib/env";
+import { centsToInput } from "@/lib/money";
+import { getTrackerOr404, listMembers } from "@/lib/trackers";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Panel } from "@/components/ui/Panel";
+import { PageSkeleton } from "@/components/app/TrackerShell";
+import { CurrencyForm } from "@/components/settings/CurrencyForm";
+import { DeleteTracker } from "@/components/settings/DeleteTracker";
+import { GeneralForm } from "@/components/settings/GeneralForm";
+import { IncomeForm } from "@/components/settings/IncomeForm";
+import { Members } from "@/components/settings/Members";
+import forms from "@/components/app/forms.module.css";
+
+export const metadata: Metadata = { title: "Settings" };
+
+export default function SettingsPage({ params }: PageProps<"/t/[slug]/settings">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Settings params={params} />
+    </Suspense>
+  );
+}
+
+async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["params"] }) {
+  const { slug } = await params;
+  const { tracker, role, user } = await getTrackerOr404(slug);
+  const members = await listMembers(tracker.id);
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <div className="stack">
+        <Panel title="General">
+          <GeneralForm
+            tracker={{
+              id: tracker.id,
+              name: tracker.name,
+              hcbSlug: tracker.hcbSlug,
+              reserve: tracker.reserveCents ? centsToInput(tracker.reserveCents) : "",
+              startsOn: tracker.startsOn,
+              endsOn: tracker.endsOn,
+              countPlanned: tracker.countPlanned,
+            }}
+          />
+        </Panel>
+        <Panel title="WPS income">
+          <IncomeForm
+            tracker={{ id: tracker.id, rate: centsToInput(tracker.wpsRateCents), incomeMemo: tracker.incomeMemo, fineMemo: tracker.fineMemo }}
+          />
+        </Panel>
+        <section id="currency">
+          <Panel title="Currency" hint="Unspent currency is held back from free money">
+            <CurrencyForm
+              tracker={{
+                id: tracker.id,
+                currencyName: tracker.currencyName,
+                unitValue: tracker.unitValueMicros ? String(tracker.unitValueMicros / 1_000_000) : "",
+                outstandingUnits: tracker.outstandingUnits,
+              }}
+            />
+          </Panel>
+        </section>
+        <Panel title="People">
+          <Members
+            trackerId={tracker.id}
+            members={members.map((member) => ({
+              email: member.email,
+              role: member.role,
+              staff: isStaffEmail(member.email, accessPolicy()),
+            }))}
+            me={user.email.toLowerCase()}
+            canManage={isStaff(user)}
+          />
+        </Panel>
+        {role === "owner" && (
+          <Panel title="Danger zone" className={forms.dangerZone}>
+            <DeleteTracker trackerId={tracker.id} name={tracker.name} />
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,74 @@
+"use server";
+
+import { and, eq, max } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { categories, db, ruleField, rules, transactions } from "../db";
+import { categoryBelongs, requireTrackerAccess } from "../trackers";
+import { categoryColors } from "../colors";
+import { done, failed, money, oneOf, text, type ActionState } from "./form";
+
+export async function saveCategory(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(text(formData, "trackerId"));
+  const name = text(formData, "name", 60);
+  if (!name) return failed("Name the budget line.");
+  const allocatedCents = money(formData, "allocated", { allowEmpty: true });
+  if (allocatedCents === null) return failed("Budget needs to be a dollar amount, like 500.");
+  const color = oneOf(formData, "color", categoryColors, "slate");
+
+  const id = text(formData, "id");
+  if (id) {
+    await db
+      .update(categories)
+      .set({ name, allocatedCents, color })
+      .where(and(eq(categories.id, id), eq(categories.trackerId, tracker.id)));
+  } else {
+    const [{ last }] = await db
+      .select({ last: max(categories.sortOrder) })
+      .from(categories)
+      .where(eq(categories.trackerId, tracker.id));
+    await db.insert(categories).values({ trackerId: tracker.id, name, allocatedCents, color, sortOrder: (last ?? -1) + 1 });
+  }
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done(id ? "Saved." : "Added.");
+}
+
+export async function deleteCategory(trackerId: string, categoryId: string): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  await db.delete(categories).where(and(eq(categories.id, categoryId), eq(categories.trackerId, tracker.id)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done("Deleted. Its transactions and items are uncategorized now.");
+}
+
+export async function addRule(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(text(formData, "trackerId"));
+  const pattern = text(formData, "pattern", 120);
+  if (!pattern) return failed("Type what the memo should contain.");
+  const categoryId = text(formData, "categoryId");
+  if (!categoryId || !(await categoryBelongs(tracker.id, categoryId))) return failed("Pick a budget line.");
+  const field = oneOf(formData, "field", ruleField.enumValues, "memo");
+  await db.insert(rules).values({ trackerId: tracker.id, categoryId, field, pattern });
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done("Rule added.");
+}
+
+export async function deleteRule(trackerId: string, ruleId: string): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  await db.delete(rules).where(and(eq(rules.id, ruleId), eq(rules.trackerId, tracker.id)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done("Rule removed.");
+}
+
+export async function setTransactionCategory(
+  trackerId: string,
+  transactionId: string,
+  categoryId: string | null,
+): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  if (!(await categoryBelongs(tracker.id, categoryId))) return failed("Pick a budget line from the list.");
+  await db
+    .update(transactions)
+    .set({ categoryId })
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done();
+}

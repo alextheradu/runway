@@ -1,0 +1,121 @@
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.colorsLegend {
+  width: 100%;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.colorOption {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--tone);
+  cursor: pointer;
+  transition:
+    transform 150ms var(--ease-out),
+    border-color 150ms;
+}
+.colorOption:hover {
+  transform: scale(1.08);
+}
+.colorOption:has(input:checked) {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface) inset;
+  
+}
+.colorOption:has(input:focus-visible) {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+}
+.colorOption input {
+  position: absolute;
+  opacity: 0;
+}
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.confirmText {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.confirmFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.ruleForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-2);
+  border-radius: var(--radius-md);
+}
+.ruleForm select {
+  width: auto;
+}
+.ruleForm input {
+  flex: 1 1 180px;
+  width: auto;
+}
+.ruleWord {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.ruleMessage {
+  width: 100%;
+}
+.ruleMessage:has(> span:empty) {
+  display: none;
+}
+.rules {
+  display: grid;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.rule:last-child {
+  border-bottom: 0;
+}
+.rule code {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+.ruleCount {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.hint {
+  margin-bottom: var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}

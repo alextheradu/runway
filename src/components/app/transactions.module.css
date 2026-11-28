@@ -1,0 +1,63 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.filters input {
+  flex: 1 1 240px;
+  width: auto;
+}
+.filters select {
+  width: auto;
+}
+.date {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.memo {
+  min-width: 220px;
+}
+.memoText {
+  display: block;
+  font-weight: 600;
+}
+.memoText em {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.memoMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.lineCell {
+  width: 210px;
+}
+.lineSelect {
+  min-height: 30px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: var(--text-xs);
+}
+.lineSelect[data-auto] {
+  border-style: dashed;
+  color: var(--text-2);
+}
+.in {
+  color: var(--ok);
+}
+.muted {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+}
