@@ -1,4 +1,5 @@
-import { commitmentKind, commitmentRepeat, commitments, commitmentStatus, db } from "@/lib/db";
+import { and, eq, max, sql } from "drizzle-orm";
+import { categories, commitmentKind, commitmentRepeat, commitments, commitmentStatus, db, trackers } from "@/lib/db";
 import { handleInput, InputError, json, optionalString, readCents, withTracker } from "@/lib/api/http";
 
 const isoDay = (value: unknown, name: string) => {
@@ -42,17 +43,44 @@ export async function POST(request: Request) {
         closedAt: closed ? new Date() : null,
         notes: optionalString(body.notes, "notes", 2000) ?? null,
       };
-      const [row] = await db
-        .insert(commitments)
-        .values({ ...values, trackerId: tracker.id, externalId, createdByEmail: "api" })
-        .onConflictDoUpdate({ target: [commitments.trackerId, commitments.externalId], set: values })
-        .returning();
+      const row = await db.transaction(async (tx) => {
+        let categoryId: string | null = null;
+        if (kind === "shop") {
+          // Serialize the first Shop line creation when several orders arrive together.
+          await tx.select({ id: trackers.id }).from(trackers).where(eq(trackers.id, tracker.id)).for("no key update");
+          const [existing] = await tx.select({ categoryId: commitments.categoryId }).from(commitments)
+            .where(and(eq(commitments.trackerId, tracker.id), eq(commitments.externalId, externalId)));
+          categoryId = existing?.categoryId ?? null;
+          if (!categoryId) {
+            const [shop] = await tx.select({ id: categories.id }).from(categories)
+              .where(and(eq(categories.trackerId, tracker.id), sql`lower(trim(${categories.name})) = 'shop'`))
+              .orderBy(categories.sortOrder, categories.id).limit(1);
+            if (shop) {
+              categoryId = shop.id;
+            } else {
+              const [{ last }] = await tx.select({ last: max(categories.sortOrder) }).from(categories)
+                .where(eq(categories.trackerId, tracker.id));
+              const [created] = await tx.insert(categories)
+                .values({ trackerId: tracker.id, name: "Shop", sortOrder: (last ?? -1) + 1 }).returning({ id: categories.id });
+              categoryId = created.id;
+            }
+          }
+        }
+        const [saved] = await tx.insert(commitments)
+          .values({ ...values, trackerId: tracker.id, externalId, createdByEmail: "api", categoryId })
+          .onConflictDoUpdate({
+            target: [commitments.trackerId, commitments.externalId],
+            set: { ...values, categoryId: sql`coalesce(${commitments.categoryId}, excluded.category_id)` },
+          }).returning();
+        return saved;
+      });
       return json(
         {
           id: row.externalId,
           title: row.title,
           amountCents: row.unitCents,
           kind: row.kind,
+          categoryId: row.categoryId,
           status: row.status,
           repeats: row.repeats,
           endsOn: row.endsOn,
