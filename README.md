@@ -94,6 +94,8 @@ for each push to `main`. Set the `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` Actions se
 Use the **Docker** source in Dokploy with GHCR pull credentials and the `ghcr.io/alextheradu/runway@sha256:…`
 reference from the workflow summary. Each Swarm node pulls the image variant for its CPU. Keep two replicas
 with a maximum of one per node to place one on each server. Both replicas need the same `DATABASE_URL`.
+In **Swarm Settings**, set **Update Config** and **Rollback Config** to **Stop First** with parallelism 1.
+Each task then frees its node's slot before its replacement starts. Set the update failure action to **Rollback**.
 
 After deploying, check `/api/health` and verify the `data-dpl-id` attribute on the live homepage matches the
 published commit. This confirms the live site moved to the new build even if Dokploy marked the job done earlier.
