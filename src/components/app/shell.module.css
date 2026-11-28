@@ -23,37 +23,112 @@
   margin: 0 auto;
 }
 
-.logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  padding: 0 var(--space-2);
-  text-decoration: none;
+.switcherWrap {
+  position: relative;
 }
-.logoMark {
-  width: 24px;
-  height: 24px;
-}
-.logoText {
-  font-size: var(--text-md);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
-
 .switcher {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
   padding: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-2);
-  text-decoration: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   transition: border-color 150ms;
 }
-.switcher:hover {
+.switcher:hover,
+.switcher[aria-expanded="true"] {
   border-color: var(--border-3);
+}
+.switcher:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.switcherMenu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max(100%, 260px);
+  padding: var(--space-1);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transform-origin: top left;
+  animation: menuIn 140ms var(--ease-out);
+}
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switcherMenu {
+    animation: none;
+  }
+}
+.switcherList {
+  display: grid;
+  gap: 1px;
+  max-height: min(360px, 60dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.switcherOption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: background-color 120ms;
+}
+.switcherOption:hover,
+.switcherOption:focus-visible {
+  background: var(--surface-3);
+  outline: none;
+}
+.switcherOption[aria-current="page"] {
+  background: var(--primary-soft);
+}
+.switcherCheck {
+  margin-left: auto;
+  color: var(--primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.switcherFoot {
+  display: grid;
+  gap: 1px;
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+.switcherAction {
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.switcherAction:hover,
+.switcherAction:focus-visible {
+  background: var(--surface-3);
+  color: var(--text);
+  outline: none;
 }
 .orgLogo {
   width: 28px;
@@ -194,6 +269,7 @@
   padding: var(--space-4) clamp(var(--space-4), 4vw, var(--space-6));
 }
 .topBar .user {
+  margin-left: auto;
   padding-top: 0;
   border-top: 0;
 }
@@ -216,6 +292,10 @@
 .skeletonStack {
   display: grid;
   gap: var(--space-4);
+}
+.skeletonSwitcher {
+  height: 48px;
+  border-radius: var(--radius-md);
 }
 .skeletonTitle {
   width: 240px;

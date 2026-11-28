@@ -5,7 +5,6 @@ import { isStaff, requireUser } from "@/lib/auth/session";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
-import { Logo } from "@/components/app/Logo";
 import { PageSkeleton } from "@/components/app/TrackerShell";
 import { NewTrackerForm } from "@/components/app/NewTrackerForm";
 import shell from "@/components/app/shell.module.css";
@@ -17,7 +16,6 @@ export default function NewTrackerPage() {
   return (
     <>
       <header className={shell.topBar}>
-        <Logo />
         <Link href="/trackers" className={styles.back}>
           ← All trackers
         </Link>

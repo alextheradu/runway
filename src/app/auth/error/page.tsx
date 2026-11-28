@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Logo } from "@/components/app/Logo";
 import shell from "@/components/app/shell.module.css";
 
 export const metadata: Metadata = { title: "Couldn't sign in" };
@@ -17,9 +16,6 @@ const reasons: Record<string, string> = {
 export default function AuthError(props: PageProps<"/auth/error">) {
   return (
     <>
-      <header className={shell.topBar}>
-        <Logo href="/" />
-      </header>
       <main className={shell.page}>
         <Suspense>
           <Reason {...props} />

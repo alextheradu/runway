@@ -9,7 +9,6 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { Logo } from "@/components/app/Logo";
 import { UserMenu } from "@/components/app/UserMenu";
 import { PageSkeleton } from "@/components/app/TrackerShell";
 import shell from "@/components/app/shell.module.css";
@@ -34,7 +33,6 @@ async function TrackerList() {
   return (
     <>
       <header className={shell.topBar}>
-        <Logo />
         <UserMenu name={user.name} email={user.email} slackId={user.slackId} />
       </header>
       <main className={shell.page}>
@@ -60,7 +58,7 @@ async function TrackerList() {
               ) : undefined
             }
           >
-            {staff ? undefined : `Ask your Hack Club contact to add ${user.email}.`}
+            {!staff && <>Ask your POC to add you to one. You&apos;re signed in as {user.email}.</>}
           </EmptyState>
         ) : (
           <ul className={styles.list} role="list">

@@ -1,31 +1,32 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Tracker, User } from "@/lib/db";
-import { Logo } from "./Logo";
 import { NavLinks } from "./NavLinks";
+import { OrgSwitcher, type OrgOption } from "./OrgSwitcher";
 import { UserMenu } from "./UserMenu";
 import styles from "./shell.module.css";
 
-export function TrackerShell({ tracker, user, openCount, children }: { tracker: Tracker; user: User; openCount: number; children: ReactNode }) {
+const toOption = ({ id, slug, name, hcbSlug, hcbLogo }: Tracker): OrgOption => ({ id, slug, name, hcbSlug, hcbLogo });
+
+export function TrackerShell({
+  tracker,
+  orgs,
+  canCreate,
+  user,
+  openCount,
+  children,
+}: {
+  tracker: Tracker;
+  orgs: Tracker[];
+  canCreate: boolean;
+  user: User;
+  openCount: number;
+  children: ReactNode;
+}) {
   const base = `/t/${tracker.slug}`;
   return (
     <div className={styles.frame}>
       <aside className={styles.sidebar}>
-        <Logo />
-        <Link href="/trackers" className={styles.switcher} title="All trackers">
-          {tracker.hcbLogo ? (
-            <img className={styles.orgLogo} src={tracker.hcbLogo} alt="" />
-          ) : (
-            <span className={styles.orgLogo} aria-hidden />
-          )}
-          <span className={styles.switcherText}>
-            <span className={styles.switcherName}>{tracker.name}</span>
-            <span className={styles.switcherSub}>hcb/{tracker.hcbSlug}</span>
-          </span>
-          <span className={styles.switcherChevron} aria-hidden>
-            ⇅
-          </span>
-        </Link>
+        <OrgSwitcher current={toOption(tracker)} orgs={orgs.map(toOption)} canCreate={canCreate} />
         <NavLinks
           base={base}
           items={[
@@ -53,7 +54,7 @@ export function ShellSkeleton() {
   return (
     <div className={styles.frame}>
       <aside className={styles.sidebar}>
-        <Logo />
+        <div className={`${styles.skeleton} ${styles.skeletonSwitcher}`} />
       </aside>
       <main className={styles.main}>
         <div className={styles.content}>
