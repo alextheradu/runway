@@ -37,6 +37,15 @@ Make a key on the tracker's **API** page, then send `Authorization: Bearer rw_�
 | `PATCH /commitments/:id` | `{ "status": "paid" }` when it ships, or `"cancelled"` (stops a repeating one). `{ "refunded": true }` once its refund lands. |
 | `GET /summary`, `/projects`, `/events` | Read back the numbers. Money is in cents. |
 
+### No backend? Import from Ships
+
+Set **Import from Ships** under Settings → WPS income to a program name (like `Terra`). Every sync pulls that
+program's approved projects from [Ships](https://ships.hackclub.com/docs) (the Unified YSWS database) with their
+approved hours, as `ships:<airtable id>` projects. Ships only shares about the last 90 days, so approvals older than
+that never import; projects that age out of the feed are kept. Ships doesn't know about payouts or recalls, so send
+those with `POST /events` using `"project": { "id": "ships:rec…" }` if you need them. Don't import from Ships *and*
+send the same approvals through the API, or they count twice.
+
 ## Access
 
 Sign-in is Hack Club Auth with a verified email. Who can do what:

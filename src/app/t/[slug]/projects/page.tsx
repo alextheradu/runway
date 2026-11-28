@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import type { ProjectStatus } from "@/lib/db";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
+import { fetchShipsPrograms, sameProgram } from "@/lib/ships";
 import { getTrackerOr404 } from "@/lib/trackers";
 import { countsForIncome, earnedCents, matchFines, memoMatches, memoPatterns } from "@/lib/wps";
 import { buttonClass } from "@/components/ui/Button";
@@ -36,8 +37,16 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
   const query = await searchParams;
   const filter = filters.find((item) => item === query.status) ?? "all";
   const { tracker } = await getTrackerOr404(slug);
-  const overview = await getOverview(tracker);
+  const [overview, shipsCounts] = await Promise.all([
+    getOverview(tracker),
+    tracker.shipsYsws ? fetchShipsPrograms().catch(() => null) : null,
+  ]);
   const { wps } = overview;
+  const fromShips = (externalId: string) => externalId.startsWith("ships:");
+  const imported = overview.projectList.filter((project) => fromShips(project.externalId)).length;
+  const shipsTotal = shipsCounts && tracker.shipsYsws
+    ? Object.entries(shipsCounts).find(([name]) => sameProgram(name, tracker.shipsYsws!))?.[1]
+    : undefined;
 
   const shown = overview.projectList.filter((project) => filter === "all" || project.status === filter);
   const count = (status: ProjectStatus) => overview.projectList.filter((project) => project.status === status).length;
@@ -95,6 +104,17 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
         </dl>
 
         <Panel title="Projects" hint={`${overview.projectList.length}`}>
+          {tracker.shipsYsws && (
+            <p className={styles.source}>
+              Importing <strong>{tracker.shipsYsws}</strong> from{" "}
+              <a href="https://ships.hackclub.com" target="_blank" rel="noreferrer">
+                Ships
+              </a>{" "}
+              on every sync · {imported.toLocaleString("en-US")}
+              {shipsTotal !== undefined && ` of ${shipsTotal.toLocaleString("en-US")}`} imported
+              {shipsTotal !== undefined && imported < shipsTotal && " (Ships only shares about the last 90 days)"}
+            </p>
+          )}
           <nav className={styles.filters} aria-label="Status">
             {filters.map((item) => (
               <Link
@@ -112,7 +132,8 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
             <EmptyState title="No projects">
               {overview.projectList.length ? undefined : (
                 <>
-                  Send them from your YSWS with the <Link href={`/t/${slug}/api-keys`}>API</Link>.
+                  Send them from your YSWS with the <Link href={`/t/${slug}/api-keys`}>API</Link>, or import them from Ships in{" "}
+                  <Link href={`/t/${slug}/settings`}>settings</Link>.
                 </>
               )}
             </EmptyState>
@@ -143,7 +164,7 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
                       </span>
                       <span className={styles.meta}>
                         {project.author ? `${project.author} · ` : ""}
-                        {project.externalId}
+                        {fromShips(project.externalId) ? "Ships" : project.externalId}
                       </span>
                     </td>
                     <td>

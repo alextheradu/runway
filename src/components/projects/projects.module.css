@@ -60,3 +60,11 @@
   font-size: var(--text-xs);
   white-space: nowrap;
 }
+.source {
+  margin: 0 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.source strong {
+  color: var(--text-2);
+}

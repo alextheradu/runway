@@ -27,11 +27,13 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
     for (const statement of migration.sql) await pg.exec(statement);
   }
 
-  const [contd, legacyTracker, newTracker] = await db.insert(trackers).values([
-    { name: "Contd", slug: "contd", hcbSlug: "contd" },
-    { name: "Legacy", slug: "legacy", hcbSlug: "legacy" },
-    { name: "New", slug: "new", hcbSlug: "new" },
-  ]).returning();
+  // Raw SQL: the schema object has columns from later migrations that don't exist yet.
+  const seeded = await pg.query<{ id: string }>(
+    "INSERT INTO trackers (name, slug, hcb_slug) VALUES ('Contd', 'contd', 'contd'), ('Legacy', 'legacy', 'legacy'), ('New', 'new', 'new') RETURNING id",
+  );
+  const [contdId, legacyId, newId] = seeded.rows.map((row) => row.id);
+  const contd = { id: contdId };
+  const legacyTracker = { id: legacyId };
   const [shop, shipping] = await db.insert(categories).values([
     { trackerId: contd.id, name: "shop", allocatedCents: 20_000 },
     { trackerId: contd.id, name: "Shipping" },
@@ -45,6 +47,8 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   for (const migration of migrations.slice(backfill)) {
     for (const statement of migration.sql) await pg.exec(statement);
   }
+  const load = async (id: string) => (await db.select().from(trackers).where(eq(trackers.id, id)))[0];
+  const [contdTracker, newTracker] = [await load(contdId), await load(newId)];
 
   const migrated = await db.select().from(commitments);
   expect(migrated.find((row) => row.externalId === "old")?.categoryId).toBe(shop.id);
@@ -67,7 +71,7 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   const external = await POST(request("POST", { ...order, id: "external", kind: "external" }));
   expect(await external.json()).toMatchObject({ categoryId: null });
 
-  const spending = async () => rollupCategories(contd, [shop, shipping], [],
+  const spending = async () => rollupCategories(contdTracker, [shop, shipping], [],
     await db.select().from(commitments).where(eq(commitments.trackerId, contd.id)), [], "2026-11-27")
     .find((line) => line.categoryId === shop.id)?.openCents;
   expect(await spending()).toBe(8_500);

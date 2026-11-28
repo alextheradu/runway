@@ -4,6 +4,7 @@ import { isStaffEmail } from "@/lib/access";
 import { isStaff } from "@/lib/auth/session";
 import { accessPolicy } from "@/lib/env";
 import { centsToInput } from "@/lib/money";
+import { fetchShipsPrograms } from "@/lib/ships";
 import { getTrackerOr404, listMembers } from "@/lib/trackers";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
@@ -28,7 +29,10 @@ export default function SettingsPage({ params }: PageProps<"/t/[slug]/settings">
 async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["params"] }) {
   const { slug } = await params;
   const { tracker, role, user } = await getTrackerOr404(slug);
-  const members = await listMembers(tracker.id);
+  const [members, shipsCounts] = await Promise.all([listMembers(tracker.id), fetchShipsPrograms().catch(() => ({}))]);
+  const programs = Object.entries(shipsCounts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name]) => name);
   return (
     <>
       <PageHeader title="Settings" />
@@ -48,7 +52,14 @@ async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["p
         </Panel>
         <Panel title="WPS income">
           <IncomeForm
-            tracker={{ id: tracker.id, rate: centsToInput(tracker.wpsRateCents), incomeMemo: tracker.incomeMemo, fineMemo: tracker.fineMemo }}
+            tracker={{
+              id: tracker.id,
+              rate: centsToInput(tracker.wpsRateCents),
+              incomeMemo: tracker.incomeMemo,
+              fineMemo: tracker.fineMemo,
+              shipsYsws: tracker.shipsYsws,
+            }}
+            programs={programs}
           />
         </Panel>
         <section id="currency">

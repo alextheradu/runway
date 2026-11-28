@@ -10,6 +10,8 @@ import { accessPolicy } from "../env";
 import { fetchOrganization, HcbError } from "../hcb";
 import { parseHcbSlug } from "../hcbLink";
 import { parseUnitValue } from "../money";
+import { fetchShipsPrograms, sameProgram } from "../ships";
+import { clearShipsProjects, syncShips } from "../shipsSync";
 import { syncTracker } from "../sync";
 import { requireTrackerAccess, slugAvailable } from "../trackers";
 import { done, failed, isoDate, money, optionalText, slugify, text, wholeNumber, type ActionState } from "./form";
@@ -93,7 +95,8 @@ export async function syncNow(trackerId: string): Promise<ActionState> {
   const result = await syncTracker(trackerId);
   revalidatePath(`/t/${tracker.slug}`, "layout");
   if (!result.ok) return failed(result.error);
-  return done(result.added ? `+${result.added} new` : "Up to date");
+  const news = [result.added && `+${result.added} new`, result.projects && `+${result.projects} ships`].filter(Boolean);
+  return done(news.length ? news.join(" · ") : "Up to date");
 }
 
 export async function updateGeneral(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -209,7 +212,34 @@ export async function updateIncome(_: ActionState, formData: FormData): Promise<
   const incomeMemo = text(formData, "incomeMemo", 300);
   const fineMemo = text(formData, "fineMemo", 300);
   if (!incomeMemo || !fineMemo) return failed("Both memo patterns are needed.");
-  await db.update(trackers).set({ wpsRateCents, incomeMemo, fineMemo }).where(eq(trackers.id, tracker.id));
+
+  let shipsYsws = optionalText(formData, "shipsYsws", 100);
+  if (shipsYsws) {
+    // Match Ships' spelling so the filter and the coverage count line up.
+    const programs = await fetchShipsPrograms().catch(() => null);
+    const known = programs && Object.keys(programs).find((name) => sameProgram(name, shipsYsws!));
+    if (programs && !known) return failed(`Ships has no program called “${shipsYsws}”. Pick one from the list.`);
+    if (known) shipsYsws = known;
+  }
+  const programChanged = !sameProgram(shipsYsws ?? "", tracker.shipsYsws ?? "");
+
+  await db
+    .update(trackers)
+    .set({ wpsRateCents, incomeMemo, fineMemo, shipsYsws, ...(programChanged ? { shipsSyncedAt: null } : {}) })
+    .where(eq(trackers.id, tracker.id));
+
+  let message = "Saved.";
+  if (programChanged) {
+    await clearShipsProjects(tracker.id);
+    if (shipsYsws) {
+      try {
+        const { added } = await syncShips({ id: tracker.id, shipsYsws });
+        message = `Saved. Imported ${added} project${added === 1 ? "" : "s"} from Ships.`;
+      } catch {
+        message = "Saved. Ships didn't answer, so projects will import on the next sync.";
+      }
+    }
+  }
   revalidatePath(`/t/${tracker.slug}`, "layout");
-  return done("Saved.");
+  return done(message);
 }

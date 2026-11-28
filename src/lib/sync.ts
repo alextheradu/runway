@@ -2,6 +2,8 @@ import "server-only";
 import { and, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, syncLocks, trackers, transactions } from "./db";
 import { fetchOrganization, fetchTransactionPage, HcbError, perPage, tagLabels, type HcbTransaction } from "./hcb";
+import { ShipsError } from "./ships";
+import { syncShips } from "./shipsSync";
 
 
 const maxPages = 80;
@@ -9,7 +11,7 @@ const concurrency = 4;
 const staleLockMs = 5 * 60_000;
 export const staleAfterMs = 10 * 60_000;
 
-export type SyncResult = { ok: true; added: number } | { ok: false; error: string };
+export type SyncResult = { ok: true; added: number; projects: number } | { ok: false; error: string };
 
 export async function syncTracker(trackerId: string): Promise<SyncResult> {
   await db.delete(syncLocks).where(
@@ -116,7 +118,18 @@ export async function syncTracker(trackerId: string): Promise<SyncResult> {
       .select({ count: sql<number>`count(*)::int` })
       .from(transactions)
       .where(eq(transactions.trackerId, trackerId));
-    return { ok: true, added: Math.max(0, count - before) };
+    const added = Math.max(0, count - before);
+
+    let imported = 0;
+    try {
+      imported = (await syncShips(tracker)).added;
+    } catch (error) {
+      if (!(error instanceof ShipsError)) console.error("[sync] ships", error);
+      const message = `HCB is synced, but ${error instanceof ShipsError ? error.message : "Ships import failed."}`;
+      await db.update(trackers).set({ syncError: message }).where(eq(trackers.id, trackerId));
+      return { ok: false, error: message };
+    }
+    return { ok: true, added, projects: imported };
   } catch (error) {
     const message = error instanceof HcbError ? error.message : "Couldn't reach HCB. Try again in a minute.";
     if (!(error instanceof HcbError)) console.error("[sync]", error);

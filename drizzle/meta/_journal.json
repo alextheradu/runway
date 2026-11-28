@@ -36,6 +36,13 @@
       "when": 1795829364370,
       "tag": "0004_transaction_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795834717322,
+      "tag": "0005_ships_import",
+      "breakpoints": true
     }
   ]
 }

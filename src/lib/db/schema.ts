@@ -66,6 +66,9 @@ export const trackers = pgTable("trackers", {
   wpsRateCents: integer("wps_rate_cents").notNull().default(8500),
   incomeMemo: text("income_memo").notNull().default("payouts clearinghouse"),
   fineMemo: text("fine_memo").notNull().default("to fines"),
+  /** Ships (Unified YSWS DB) program name to import approved projects from, for YSWSes without their own backend. */
+  shipsYsws: text("ships_ysws"),
+  shipsSyncedAt: timestamp("ships_synced_at", { withTimezone: true }),
   startsOn: date("starts_on"),
   endsOn: date("ends_on"),
 
