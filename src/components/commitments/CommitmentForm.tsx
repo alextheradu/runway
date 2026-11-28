@@ -2,9 +2,9 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { saveCommitment } from "@/lib/actions/commitments";
-import { kindLabels } from "@/lib/colors";
+import { kindLabels, repeatLabels, repeatPer } from "@/lib/colors";
 import { centsToInput, formatCents, parseDollars } from "@/lib/money";
-import { DollarInput, Field, FormFoot, FormMessage, FormRow, formClass } from "@/components/ui/Field";
+import { CheckRow, DollarInput, Field, FormFoot, FormMessage, FormRow, formClass } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import styles from "./commitments.module.css";
 
@@ -17,6 +17,9 @@ export type CommitmentDraft = {
   unitCents?: number;
   categoryId?: string | null;
   dueOn?: string | null;
+  repeats?: keyof typeof repeatLabels | null;
+  endsOn?: string | null;
+  refundCents?: number | null;
   notes?: string | null;
 };
 
@@ -34,6 +37,8 @@ export function CommitmentForm({
   const [state, action] = useActionState(saveCommitment, null);
   const [quantity, setQuantity] = useState(String(draft.quantity ?? 1));
   const [unitCost, setUnitCost] = useState(draft.unitCents ? centsToInput(draft.unitCents) : "");
+  const [repeats, setRepeats] = useState<string>(draft.repeats ?? "");
+  const [refundable, setRefundable] = useState(!!draft.refundCents);
 
   useEffect(() => {
     if (state?.message) onDone?.();
@@ -43,6 +48,7 @@ export function CommitmentForm({
   const count = Number(quantity);
   const total = unitCents !== null && Number.isInteger(count) && count > 0 ? unitCents * count : null;
   const closed = draft.status === "paid" || draft.status === "cancelled";
+  const per = repeats ? repeatPer[repeats as keyof typeof repeatPer] : null;
 
   return (
     <form action={action} className={formClass}>
@@ -82,10 +88,55 @@ export function CommitmentForm({
         <Field label="Cost each" htmlFor="unitCost">
           <DollarInput id="unitCost" name="unitCost" required value={unitCost} onChange={(event) => setUnitCost(event.target.value)} />
         </Field>
-        <Field label="Due" htmlFor="dueOn">
-          <input id="dueOn" name="dueOn" type="date" defaultValue={draft.dueOn ?? ""} />
+        <Field label="Repeats" htmlFor="repeats">
+          <select id="repeats" name="repeats" value={repeats} onChange={(event) => setRepeats(event.target.value)}>
+            <option value="">Once</option>
+            {Object.entries(repeatLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </Field>
       </FormRow>
+
+      <FormRow>
+        <Field label={repeats ? "First charge" : "Due"} htmlFor="dueOn">
+          <input id="dueOn" name="dueOn" type="date" defaultValue={draft.dueOn ?? ""} />
+        </Field>
+        {repeats && (
+          <Field
+            label="Last charge"
+            htmlFor="endsOn"
+            hint="Blank: runs to the program end."
+          >
+            <input id="endsOn" name="endsOn" type="date" defaultValue={draft.endsOn ?? ""} />
+          </Field>
+        )}
+      </FormRow>
+
+      {!repeats && (
+        <>
+          <CheckRow
+            name="refundable"
+            checked={refundable}
+            onChange={(event) => setRefundable(event.target.checked)}
+            hint="Still held until it's paid. After that the refund shows as due until it lands on HCB."
+          >
+            Will be refunded
+          </CheckRow>
+          {refundable && (
+            <Field label="Refund amount" htmlFor="refundAmount" hint="Blank: the full total.">
+              <DollarInput
+                id="refundAmount"
+                name="refundAmount"
+                defaultValue={draft.refundCents ? centsToInput(draft.refundCents) : ""}
+                placeholder={total !== null ? centsToInput(total) : "0.00"}
+              />
+            </Field>
+          )}
+        </>
+      )}
 
       {!closed && (
         <fieldset className={styles.statusPick}>
@@ -111,7 +162,11 @@ export function CommitmentForm({
 
       <FormFoot>
         <FormMessage state={state} />
-        {total !== null && <span className={styles.total}>Total {formatCents(total)}</span>}
+        {total !== null && (
+          <span className={styles.total}>
+            {per ? `${formatCents(total)} / ${per}` : `Total ${formatCents(total)}`}
+          </span>
+        )}
         <SubmitButton pendingLabel="Saving…">{draft.id ? "Save" : "Add"}</SubmitButton>
       </FormFoot>
     </form>

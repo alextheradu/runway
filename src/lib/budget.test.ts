@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   categorize,
+  chargesLeft,
+  commitmentHeld,
+  isLive,
+  nextCharge,
+  nthCharge,
   rollupCategories,
   suggestPayments,
+  suggestRefunds,
   summarize,
   weeklySpend,
   type BudgetCommitment,
@@ -143,7 +149,7 @@ describe("categorize", () => {
 describe("rollupCategories", () => {
   it("sums spend and open commitments per line, with an uncategorized bucket", () => {
     const rows = rollupCategories(
-      { startsOn: "2026-11-01", countPlanned: true },
+      { startsOn: "2026-11-01", endsOn: null, countPlanned: true },
       [{ id: "shop", allocatedCents: 50_000 }],
       [{ categoryId: "shop", field: "memo", pattern: "amazon" }],
       [commitment({ categoryId: "shop", unitCents: 10_000 }), commitment({ categoryId: null, unitCents: 2_000 })],
@@ -153,6 +159,7 @@ describe("rollupCategories", () => {
         txn({ memo: "Pizza", amountCents: -3_000 }),
         txn({ memo: "Donation", amountCents: 20_000 }),
       ],
+      "2026-11-27",
     );
     expect(rows).toEqual([
       { categoryId: "shop", allocatedCents: 50_000, spentCents: 15_000, openCents: 10_000, remainingCents: 25_000 },
@@ -179,6 +186,92 @@ describe("suggestPayments", () => {
       [paid],
     );
     expect(suggestions.size).toBe(0);
+  });
+});
+
+describe("repeating commitments", () => {
+  const monthly = (overrides: Partial<BudgetCommitment> = {}) =>
+    commitment({ repeats: "monthly", unitCents: 2_000, dueOn: "2026-10-31", ...overrides });
+
+  it("steps months and clamps to the last day", () => {
+    expect(nthCharge("2026-01-31", "monthly", 1)).toBe("2026-02-28");
+    expect(nthCharge("2026-01-31", "monthly", 2)).toBe("2026-03-31");
+    expect(nthCharge("2028-02-29", "yearly", 1)).toBe("2029-02-28");
+    expect(nthCharge("2026-11-27", "weekly", 2)).toBe("2026-12-11");
+  });
+
+  it("finds the next charge on or after today", () => {
+    expect(nextCharge(monthly(), "2026-11-27")).toBe("2026-11-30");
+    expect(nextCharge(monthly(), "2026-11-30")).toBe("2026-11-30");
+    expect(nextCharge(monthly({ endsOn: "2026-11-29" }), "2026-11-27")).toBeNull();
+  });
+
+  it("holds every charge left through its end date", () => {
+    const item = monthly({ endsOn: "2027-01-31" });
+    expect(chargesLeft(item, "2026-11-27")).toBe(3);
+    expect(commitmentHeld(item, "2026-11-27")).toBe(6_000);
+  });
+
+  it("falls back to the program end, then to just the next charge", () => {
+    expect(commitmentHeld(monthly(), "2026-11-27", "2026-12-31")).toBe(4_000);
+    expect(chargesLeft(monthly(), "2026-11-27")).toBeNull();
+    expect(commitmentHeld(monthly(), "2026-11-27")).toBe(2_000);
+  });
+
+  it("counts daily charges arithmetically, today included", () => {
+    const daily = commitment({ repeats: "daily", unitCents: 100, dueOn: "2026-11-01", endsOn: "2026-11-30" });
+    expect(chargesLeft(daily, "2026-11-27")).toBe(4);
+    expect(commitmentHeld(daily, "2026-12-01")).toBe(0);
+    expect(isLive(daily, "2026-12-01")).toBe(false);
+  });
+
+  it("holds nothing once stopped, and feeds the summary", () => {
+    expect(commitmentHeld(monthly({ status: "cancelled" }), "2026-11-27", "2026-12-31")).toBe(0);
+    const summary = summarize({ ...tracker, endsOn: "2026-12-31" }, [monthly()], [], "2026-11-27");
+    expect(summary.committedCents).toBe(4_000);
+  });
+
+  it("is never suggested as a one-off payment", () => {
+    expect(suggestPayments([monthly()], [txn({ amountCents: -2_000, date: "2026-11-30" })]).size).toBe(0);
+  });
+});
+
+describe("refunds", () => {
+  it("shows refunds due without counting them as free", () => {
+    const summary = summarize(
+      tracker,
+      [
+        commitment({ status: "paid", unitCents: 5_000, refundCents: 5_000 }),
+        commitment({ status: "paid", unitCents: 5_000, refundCents: 2_000, refundedAt: new Date() }),
+        commitment({ status: "cancelled", unitCents: 5_000, refundCents: 5_000 }),
+        commitment({ unitCents: 3_000, refundCents: 3_000 }),
+      ],
+      [],
+      "2026-11-27",
+    );
+    expect(summary.refundsDueCents).toBe(5_000);
+    expect(summary.committedCents).toBe(3_000);
+    expect(summary.freeCents).toBe(100_000 - 3_000 - 2_000 - 5_000);
+  });
+
+  it("matches an incoming deposit after the purchase was paid", () => {
+    const item = commitment({ status: "paid", unitCents: 5_000, refundCents: 5_000, closedAt: new Date("2026-11-10T00:00:00Z") });
+    const before = txn({ amountCents: 5_000, date: "2026-11-01" });
+    const deposit = txn({ amountCents: 5_000, date: "2026-11-15" });
+    expect(suggestRefunds([item], [before, deposit]).get(item.id)?.id).toBe(deposit.id);
+  });
+
+  it("takes a linked refund back off the line's spend", () => {
+    const deposit = txn({ amountCents: 4_000, memo: "Refund" });
+    const rows = rollupCategories(
+      { startsOn: null, endsOn: null, countPlanned: true },
+      [{ id: "hw", allocatedCents: 10_000 }],
+      [],
+      [commitment({ status: "paid", categoryId: "hw", unitCents: 4_000, refundCents: 4_000, refundedAt: new Date(), refundTransactionId: deposit.id })],
+      [txn({ amountCents: -4_000, categoryId: "hw" }), deposit],
+      "2026-11-27",
+    );
+    expect(rows[0]).toMatchObject({ categoryId: "hw", spentCents: 0, remainingCents: 10_000 });
   });
 });
 

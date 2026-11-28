@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { addDays, isOpen } from "@/lib/budget";
+import { addDays, isLive, nextCharge } from "@/lib/budget";
 import { formatCents, formatNumber } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
 import { isStale } from "@/lib/sync";
@@ -40,8 +40,9 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
   const { summary, wps, today } = overview;
   const base = `/t/${tracker.slug}`;
   const categories = overview.categoryList.map((category) => ({ id: category.id, name: category.name }));
-  const open = overview.commitmentList.filter(isOpen);
-  const upcoming = [...open].sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999")).slice(0, 5);
+  const open = overview.commitmentList.filter((item) => isLive(item, today, tracker.endsOn));
+  const due = (item: (typeof open)[number]) => nextCharge(item, today, tracker.endsOn) ?? "9999";
+  const upcoming = [...open].sort((a, b) => due(a).localeCompare(due(b))).slice(0, 5);
   const runsOutOn = summary.runwayDays !== null ? addDays(today, summary.runwayDays) : null;
   const runsOutEarly = !!runsOutOn && !!tracker.endsOn && runsOutOn < tracker.endsOn;
   const over = summary.health === "over";
@@ -94,6 +95,14 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
                       <span data-warn={summary.projectedAtEndCents < 0 || undefined}>
                         {formatCents(summary.projectedAtEndCents, { whole: true })} at end
                       </span>
+                    </>
+                  )}
+                  {summary.refundsDueCents > 0 && (
+                    <>
+                      {" · "}
+                      <Link href={`${base}/commitments`} title="Not counted as free until it lands on HCB">
+                        +{formatCents(summary.refundsDueCents, { whole: true })} refunds due
+                      </Link>
                     </>
                   )}
                 </p>
@@ -185,6 +194,7 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
                 categories={overview.categoryList}
                 suggestions={overview.suggestions}
                 today={today}
+                programEnd={tracker.endsOn}
                 compact
               />
             ) : (

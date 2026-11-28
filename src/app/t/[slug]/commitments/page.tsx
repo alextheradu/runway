@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { commitmentTotal, isOpen } from "@/lib/budget";
+import { commitmentHeld, commitmentTotal, isLive, refundDue } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
 import { getTrackerOr404 } from "@/lib/trackers";
@@ -35,15 +35,31 @@ async function Commitments({ params, searchParams }: PageProps<"/t/[slug]/commit
   const overview = await getOverview(tracker);
   const categories = overview.categoryList.map((category) => ({ id: category.id, name: category.name }));
 
-  const open = overview.commitmentList.filter(isOpen);
-  const shown = overview.commitmentList.filter((item) => (view === "all" ? true : view === "open" ? isOpen(item) : !isOpen(item)));
-  const committed = shown.filter((item) => item.status === "committed");
-  const planned = shown.filter((item) => item.status === "planned");
-  const closed = shown.filter((item) => !isOpen(item));
-  const total = (items: typeof shown) => formatCents(items.reduce((sum, item) => sum + commitmentTotal(item), 0));
+  const { today } = overview;
+  const live = (item: (typeof overview.commitmentList)[number]) => isLive(item, today, tracker.endsOn);
+  const awaitingRefund = (item: (typeof overview.commitmentList)[number]) => !live(item) && refundDue(item);
+  const open = overview.commitmentList.filter(live);
+  const shown = overview.commitmentList.filter((item) =>
+    view === "all" ? true : view === "open" ? live(item) || awaitingRefund(item) : !live(item) && !awaitingRefund(item),
+  );
+  const committed = shown.filter((item) => live(item) && item.status === "committed");
+  const planned = shown.filter((item) => live(item) && item.status === "planned");
+  const refunds = shown.filter(awaitingRefund);
+  const closed = shown.filter((item) => !live(item) && !awaitingRefund(item));
+  const total = (items: typeof shown, amount: (item: (typeof shown)[number]) => number) =>
+    formatCents(items.reduce((sum, item) => sum + amount(item), 0));
+  const held = (item: (typeof shown)[number]) => commitmentHeld(item, today, tracker.endsOn);
 
   const list = (items: typeof shown) => (
-    <CommitmentList trackerId={tracker.id} items={items} categories={overview.categoryList} suggestions={overview.suggestions} today={overview.today} />
+    <CommitmentList
+      trackerId={tracker.id}
+      items={items}
+      categories={overview.categoryList}
+      suggestions={overview.suggestions}
+      refundSuggestions={overview.refundSuggestions}
+      today={today}
+      programEnd={tracker.endsOn}
+    />
   );
 
   return (
@@ -76,20 +92,25 @@ async function Commitments({ params, searchParams }: PageProps<"/t/[slug]/commit
       ) : (
         <div className="stack">
           {committed.length > 0 && (
-            <Panel title="Committed" hint={`${committed.length} · ${total(committed)}`}>
+            <Panel title="Committed" hint={`${committed.length} · ${total(committed, held)} held`}>
               {list(committed)}
             </Panel>
           )}
           {planned.length > 0 && (
             <Panel
               title="Planned"
-              hint={`${planned.length} · ${total(planned)}${tracker.countPlanned ? "" : " · not counted"}`}
+              hint={`${planned.length} · ${total(planned, held)}${tracker.countPlanned ? "" : " · not counted"}`}
             >
               {list(planned)}
             </Panel>
           )}
+          {refunds.length > 0 && (
+            <Panel title="Refunds due" hint={`${refunds.length} · ${total(refunds, (item) => item.refundCents ?? 0)} · not counted until it lands`}>
+              {list(refunds)}
+            </Panel>
+          )}
           {closed.length > 0 && (
-            <Panel title="Paid & cancelled" hint={`${closed.length} · ${total(closed)}`}>
+            <Panel title="Paid & cancelled" hint={`${closed.length} · ${total(closed, (item) => (item.repeats ? 0 : commitmentTotal(item)))}`}>
               {list(closed)}
             </Panel>
           )}

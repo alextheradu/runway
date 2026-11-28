@@ -9,6 +9,7 @@ export async function GET(request: Request) {
       health: summary.health,
       balanceCents: summary.balanceCents,
       freeCents: summary.freeCents,
+      refundsDueCents: summary.refundsDueCents,
       held: {
         committedCents: summary.committedCents,
         plannedCents: tracker.countPlanned ? summary.plannedCents : 0,

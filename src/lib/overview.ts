@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
-import { rollupCategories, suggestPayments, summarize, weeklySpend } from "./budget";
+import { rollupCategories, suggestPayments, suggestRefunds, summarize, weeklySpend } from "./budget";
 import { db, projectEvents, projects, type Tracker } from "./db";
 import { loadBudgetData, todayIso } from "./trackers";
 import { summarizeWps } from "./wps";
@@ -25,10 +25,11 @@ export async function getOverview(tracker: Tracker) {
   const summary = summarize(tracker, data.commitmentList, data.transactionList, today, {
     finesPendingCents: wps.finesPendingCents,
   });
-  const rollups = rollupCategories(tracker, data.categoryList, data.ruleList, data.commitmentList, data.transactionList);
+  const rollups = rollupCategories(tracker, data.categoryList, data.ruleList, data.commitmentList, data.transactionList, today);
   const suggestions = suggestPayments(data.commitmentList, data.transactionList);
+  const refundSuggestions = suggestRefunds(data.commitmentList, data.transactionList);
   const weeks = weeklySpend(data.transactionList, today, 12);
-  return { ...data, projectList, fineEvents, today, summary, wps, rollups, suggestions, weeks };
+  return { ...data, projectList, fineEvents, today, summary, wps, rollups, suggestions, refundSuggestions, weeks };
 }
 
 export type Overview = Awaited<ReturnType<typeof getOverview>>;

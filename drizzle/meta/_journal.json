@@ -15,6 +15,13 @@
       "when": 1795819009194,
       "tag": "0001_wps_projects_api",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795826412908,
+      "tag": "0002_refunds_recurring",
+      "breakpoints": true
     }
   ]
 }

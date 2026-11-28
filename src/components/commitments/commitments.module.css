@@ -98,6 +98,9 @@
   font-size: var(--text-xs);
   font-weight: 500;
 }
+.itemAmount .per {
+  font-size: var(--text-xs);
+}
 .itemActions {
   grid-column: 1 / -1;
 }

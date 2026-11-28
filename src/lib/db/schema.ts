@@ -124,6 +124,7 @@ export const rules = pgTable(
 
 export const commitmentKind = pgEnum("commitment_kind", ["shop", "external", "grant", "shipping", "other"]);
 export const commitmentStatus = pgEnum("commitment_status", ["planned", "committed", "paid", "cancelled"]);
+export const commitmentRepeat = pgEnum("commitment_repeat", ["daily", "weekly", "monthly", "yearly"]);
 
 export const commitments = pgTable(
   "commitments",
@@ -139,8 +140,13 @@ export const commitments = pgTable(
     quantity: integer("quantity").notNull().default(1),
     unitCents: bigint("unit_cents", { mode: "number" }).notNull(),
     dueOn: date("due_on"),
+    repeats: commitmentRepeat("repeats"),
+    endsOn: date("ends_on"),
     notes: text("notes"),
     hcbTransactionId: text("hcb_transaction_id"),
+    refundCents: bigint("refund_cents", { mode: "number" }),
+    refundedAt: timestamp("refunded_at", { withTimezone: true }),
+    refundTransactionId: text("refund_transaction_id"),
     externalId: text("external_id"),
     createdByEmail: text("created_by_email"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -257,6 +263,7 @@ export type Transaction = typeof transactions.$inferSelect;
 export type MemberRole = (typeof memberRole.enumValues)[number];
 export type CommitmentKind = (typeof commitmentKind.enumValues)[number];
 export type CommitmentStatus = (typeof commitmentStatus.enumValues)[number];
+export type CommitmentRepeat = (typeof commitmentRepeat.enumValues)[number];
 export type Project = typeof projects.$inferSelect;
 export type ProjectEvent = typeof projectEvents.$inferSelect;
 export type ProjectStatus = (typeof projectStatus.enumValues)[number];

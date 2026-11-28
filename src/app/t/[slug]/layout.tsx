@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { isOpen } from "@/lib/budget";
-import { getTrackerOr404, loadBudgetData } from "@/lib/trackers";
+import { isLive } from "@/lib/budget";
+import { getTrackerOr404, loadBudgetData, todayIso } from "@/lib/trackers";
 import { ShellSkeleton, TrackerShell } from "@/components/app/TrackerShell";
 
 export default function TrackerLayout({ children, params }: LayoutProps<"/t/[slug]">) {
@@ -16,7 +16,7 @@ async function Shell({ params, children }: { params: LayoutProps<"/t/[slug]">["p
   const { tracker, user } = await getTrackerOr404(slug);
   const { commitmentList } = await loadBudgetData(tracker.id);
   return (
-    <TrackerShell tracker={tracker} user={user} openCount={commitmentList.filter(isOpen).length}>
+    <TrackerShell tracker={tracker} user={user} openCount={commitmentList.filter((item) => isLive(item, todayIso(), tracker.endsOn)).length}>
       {children}
     </TrackerShell>
   );

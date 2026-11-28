@@ -15,3 +15,17 @@ export const statusLabels = {
   paid: "Paid",
   cancelled: "Cancelled",
 } as const;
+
+export const repeatLabels = {
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly",
+  yearly: "Yearly",
+} as const;
+
+export const repeatPer = {
+  daily: "day",
+  weekly: "wk",
+  monthly: "mo",
+  yearly: "yr",
+} as const;
