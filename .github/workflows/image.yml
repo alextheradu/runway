@@ -18,10 +18,56 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/alextheradu/runway
+  IMAGE: ghcr.io/alextheradu/runway-runtime
 
 jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify anonymous pulls are denied before using build secrets
+        run: |
+          probe_tag="$IMAGE:visibility-check"
+          if ! docker buildx imagetools inspect "$probe_tag" >/dev/null 2>&1; then
+            docker buildx build --push --provenance=false --tag "$probe_tag" - <<'DOCKERFILE'
+          FROM scratch
+          LABEL org.opencontainers.image.title="Runway registry visibility check"
+          DOCKERFILE
+          fi
+
+          repository=${IMAGE#ghcr.io/}
+          token_file=$(mktemp)
+          token_status=$(curl --silent --show-error --max-time 15 --get \
+            --data-urlencode 'service=ghcr.io' --data-urlencode "scope=repository:$repository:pull" \
+            --output "$token_file" --write-out '%{http_code}' https://ghcr.io/token)
+
+          if [[ "$token_status" == 200 ]]; then
+            token=$(jq -er '.token | select(type == "string" and length > 0)' "$token_file")
+            pull_status=$(curl --silent --show-error --max-time 15 \
+              --header "Authorization: Bearer $token" \
+              --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              --output /dev/null --write-out '%{http_code}' "https://ghcr.io/v2/$repository/manifests/visibility-check")
+          else
+            pull_status=$token_status
+          fi
+
+          if [[ "$pull_status" != 401 && "$pull_status" != 403 ]]; then
+            echo "::error::Expected GHCR to reject anonymous pulls. Got HTTP $pull_status. No application image was built."
+            exit 1
+          fi
+
   build:
+    needs: registry
     strategy:
       matrix:
         include:
@@ -59,9 +105,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}-${{ matrix.arch }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           build-args: DEPLOYMENT_ID=${{ github.sha }}
           secret-envs: server_actions_key=SERVER_ACTIONS_KEY
 

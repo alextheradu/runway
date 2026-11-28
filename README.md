@@ -88,12 +88,13 @@ docker run -p 3000:3000 \
 
 ### Dokploy on x86 and ARM64
 
-GitHub Actions publishes a private `ghcr.io/alextheradu/runway` image for `linux/amd64` and `linux/arm64`.
+GitHub Actions publishes a private `ghcr.io/alextheradu/runway-runtime` image for `linux/amd64` and `linux/arm64`.
 After both builds succeed for the current `main` commit, it promotes the image to `:production` and triggers
 Dokploy. Set the `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` and `DOKPLOY_DEPLOY_WEBHOOK` Actions secrets. Use the
-Runway application's deploy webhook URL for the latter.
+Runway application's deploy webhook URL for the latter. The workflow verifies the registry denies anonymous
+pulls before it uses the encryption key.
 
-Set the Dokploy **Docker** source to `ghcr.io/alextheradu/runway:production` with GHCR pull credentials and
+Set the Dokploy **Docker** source to `ghcr.io/alextheradu/runway-runtime:production` with GHCR pull credentials and
 enable **Auto Deploy**. Each Swarm node pulls the image variant for its CPU. Keep two replicas with a maximum
 of one per node to place one on each server. Both replicas need the same `DATABASE_URL`.
 In **Swarm Settings**, set **Update Config** and **Rollback Config** to **Stop First** with parallelism 1.
