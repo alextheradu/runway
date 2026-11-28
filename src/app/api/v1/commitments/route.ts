@@ -8,6 +8,28 @@ const isoDay = (value: unknown, name: string) => {
   return day ?? null;
 };
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function shopBudgetLine(tx: Tx, trackerId: string, externalId: string) {
+  // Serialize the first Shop line creation when several orders arrive together.
+  await tx.select({ id: trackers.id }).from(trackers).where(eq(trackers.id, trackerId)).for("no key update");
+
+  const [existing] = await tx.select({ categoryId: commitments.categoryId }).from(commitments)
+    .where(and(eq(commitments.trackerId, trackerId), eq(commitments.externalId, externalId)));
+  if (existing?.categoryId) return existing.categoryId;
+
+  const [shop] = await tx.select({ id: categories.id }).from(categories)
+    .where(and(eq(categories.trackerId, trackerId), sql`lower(trim(${categories.name})) = 'shop'`))
+    .orderBy(categories.sortOrder, categories.id).limit(1);
+  if (shop) return shop.id;
+
+  const [{ last }] = await tx.select({ last: max(categories.sortOrder) }).from(categories)
+    .where(eq(categories.trackerId, trackerId));
+  const [created] = await tx.insert(categories)
+    .values({ trackerId, name: "Shop", sortOrder: (last ?? -1) + 1 }).returning({ id: categories.id });
+  return created.id;
+}
+
 export async function POST(request: Request) {
   return withTracker(request, (tracker, body) =>
     handleInput(async () => {
@@ -44,28 +66,7 @@ export async function POST(request: Request) {
         notes: optionalString(body.notes, "notes", 2000) ?? null,
       };
       const row = await db.transaction(async (tx) => {
-        let categoryId: string | null = null;
-        if (kind === "shop") {
-          // Serialize the first Shop line creation when several orders arrive together.
-          await tx.select({ id: trackers.id }).from(trackers).where(eq(trackers.id, tracker.id)).for("no key update");
-          const [existing] = await tx.select({ categoryId: commitments.categoryId }).from(commitments)
-            .where(and(eq(commitments.trackerId, tracker.id), eq(commitments.externalId, externalId)));
-          categoryId = existing?.categoryId ?? null;
-          if (!categoryId) {
-            const [shop] = await tx.select({ id: categories.id }).from(categories)
-              .where(and(eq(categories.trackerId, tracker.id), sql`lower(trim(${categories.name})) = 'shop'`))
-              .orderBy(categories.sortOrder, categories.id).limit(1);
-            if (shop) {
-              categoryId = shop.id;
-            } else {
-              const [{ last }] = await tx.select({ last: max(categories.sortOrder) }).from(categories)
-                .where(eq(categories.trackerId, tracker.id));
-              const [created] = await tx.insert(categories)
-                .values({ trackerId: tracker.id, name: "Shop", sortOrder: (last ?? -1) + 1 }).returning({ id: categories.id });
-              categoryId = created.id;
-            }
-          }
-        }
+        const categoryId = kind === "shop" ? await shopBudgetLine(tx, tracker.id, externalId) : null;
         const [saved] = await tx.insert(commitments)
           .values({ ...values, trackerId: tracker.id, externalId, createdByEmail: "api", categoryId })
           .onConflictDoUpdate({

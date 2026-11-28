@@ -27,8 +27,9 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
     for (const statement of migration.sql) await pg.exec(statement);
   }
 
-  const [contd, newTracker] = await db.insert(trackers).values([
+  const [contd, legacyTracker, newTracker] = await db.insert(trackers).values([
     { name: "Contd", slug: "contd", hcbSlug: "contd" },
+    { name: "Legacy", slug: "legacy", hcbSlug: "legacy" },
     { name: "New", slug: "new", hcbSlug: "new" },
   ]).returning();
   const [shop, shipping] = await db.insert(categories).values([
@@ -38,7 +39,7 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   await db.insert(commitments).values([
     { trackerId: contd.id, externalId: "old", createdByEmail: "api", kind: "shop", title: "Old order", unitCents: 500 },
     { trackerId: contd.id, externalId: "assigned", createdByEmail: "api", kind: "shop", title: "Assigned order", unitCents: 1200, categoryId: shipping.id },
-    { trackerId: newTracker.id, externalId: "legacy", createdByEmail: "api", kind: "shop", title: "Legacy order", unitCents: 2500 },
+    { trackerId: legacyTracker.id, externalId: "legacy", createdByEmail: "api", kind: "shop", title: "Legacy order", unitCents: 2500 },
     { trackerId: contd.id, kind: "shop", title: "Manual order", unitCents: 300 },
   ]);
   for (const migration of migrations.slice(backfill)) {
@@ -49,13 +50,13 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   expect(migrated.find((row) => row.externalId === "old")?.categoryId).toBe(shop.id);
   expect(migrated.find((row) => row.externalId === "assigned")?.categoryId).toBe(shipping.id);
   expect(migrated.find((row) => row.title === "Manual order")?.categoryId).toBeNull();
-  const [newShop] = await db.select().from(categories).where(eq(categories.trackerId, newTracker.id));
-  expect(newShop.name).toBe("Shop");
-  expect(migrated.find((row) => row.externalId === "legacy")?.categoryId).toBe(newShop.id);
+  const [legacyShop] = await db.select().from(categories).where(eq(categories.trackerId, legacyTracker.id));
+  expect(legacyShop.name).toBe("Shop");
+  expect(migrated.find((row) => row.externalId === "legacy")?.categoryId).toBe(legacyShop.id);
 
   const key = await createApiKey(contd.id, "Contd sync", "test@example.test");
-  const request = (method: string, body: object) => new Request("http://localhost/api/v1/commitments", {
-    method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  const request = (method: string, body: object, token = key) => new Request("http://localhost/api/v1/commitments", {
+    method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const order = { id: "incoming", title: "Robot kit", amountCents: 8_000, kind: "shop" };
   const created = await POST(request("POST", order));
@@ -75,4 +76,14 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   expect((await db.select().from(commitments).where(eq(commitments.externalId, order.id)))[0])
     .toMatchObject({ categoryId: shop.id, status: "paid" });
   expect(await spending()).toBe(500);
+
+  const newKey = await createApiKey(newTracker.id, "New sync", "test@example.test");
+  const firstOrders = await Promise.all(["first", "second"].map((id) => POST(request("POST", { ...order, id }, newKey))));
+  const newLines = await db.select().from(categories).where(eq(categories.trackerId, newTracker.id));
+  expect(newLines).toHaveLength(1);
+  expect(newLines[0].name).toBe("Shop");
+  for (const response of firstOrders) {
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ categoryId: newLines[0].id });
+  }
 });
