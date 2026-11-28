@@ -31,7 +31,7 @@ Make a key on the tracker's **API** page, then send `Authorization: Bearer rw_â€
 
 | | |
 |---|---|
-| `POST /events` | `{ "type": "approved" \| "paid_out" \| "recalled" \| "fined", "project": { "id", "title", "author", "url" }, "hours", "coins", "amount", "reason", "key", "at" }`. `key` makes retries safe. |
+| `POST /events` | `{ "type": "approved" \| "paid_out" \| "recalled" \| "fined", "project": { "id", "title", "author", "url", "slackId" }, "hours", "coins", "amount", "reason", "key", "at" }`. `key` makes retries safe. |
 | `PUT /currency` | `{ "outstanding": 12500, "unitValue": 0.1 }`: currency participants hold right now. |
 | `POST /commitments` | Upserts `{ "id", "title", "amount", "kind", "status" }` by your `id`. Shop orders default to the tracker's **Shop** budget line. Optional fields include `dueOn`, `refund` (dollars coming back), or `repeats` (`daily`, `weekly`, `monthly`, or `yearly`) with `endsOn` for subscriptions. |
 | `PATCH /commitments/:id` | `{ "status": "paid" }` when it ships, or `"cancelled"` (stops a repeating one). `{ "refunded": true }` once its refund lands. |

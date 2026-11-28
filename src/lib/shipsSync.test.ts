@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { db, projectEvents, projects, trackers } from "./db";
+import { db, projectEvents, projects, trackerMembers, trackers, users } from "./db";
 import { clearShipsProjects, syncShips } from "./shipsSync";
+import { listMembers } from "./trackers";
 
 const { pg, testDb } = await vi.hoisted(async () => {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -12,6 +13,7 @@ const { pg, testDb } = await vi.hoisted(async () => {
 });
 
 vi.mock("server-only", () => ({}));
+vi.mock("./auth/session", () => ({}));
 vi.mock("./db", async () => ({ ...(await import("./db/schema")), db: testDb }));
 
 const entry = (id: string, ysws: string, hours: number | string) => ({
@@ -22,7 +24,7 @@ const entry = (id: string, ysws: string, hours: number | string) => ({
   demo_url: "null",
   github_username: "kid",
   display_name: "null",
-  slack_id: "U123",
+  slack_id: "U123ABCD",
   hours,
 });
 let feed: unknown[] = [];
@@ -44,6 +46,7 @@ test("imports one program's ships as approved projects and keeps API-set statuse
     title: "rec1",
     url: "https://github.com/kid/rec1",
     author: "kid",
+    authorSlackId: "U123ABCD",
   });
 
   // Payout recorded through the API, hours corrected in Unified, then a re-sync.
@@ -64,6 +67,20 @@ test("imports one program's ships as approved projects and keeps API-set statuse
   vi.resetModules();
   await (await import("./shipsSync")).syncShips(tracker);
   expect(await db.select().from(projects).where(eq(projects.trackerId, tracker.id))).toHaveLength(2);
+
+  // Members pick up the Slack ID of whoever signed in with that email.
+  await db.insert(trackerMembers).values([
+    { trackerId: tracker.id, email: "kid@example.test", role: "owner" },
+    { trackerId: tracker.id, email: "new@example.test" },
+  ]);
+  await db.insert(users).values([
+    { hcaId: "a", email: "Kid@example.test", name: "Kid", slackId: "U999ZZZZ" },
+    { hcaId: "b", email: "kid@example.test", name: "Kid again", slackId: null },
+  ]);
+  expect(await listMembers(tracker.id)).toEqual([
+    { email: "kid@example.test", role: "owner", name: expect.any(String), slackId: "U999ZZZZ" },
+    { email: "new@example.test", role: "editor", name: null, slackId: null },
+  ]);
 
   await clearShipsProjects(tracker.id);
   expect(await db.select().from(projects).where(eq(projects.trackerId, tracker.id))).toHaveLength(0);

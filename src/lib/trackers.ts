@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { isAdmin, requireUser } from "./auth/session";
@@ -82,8 +82,15 @@ export const loadBudgetData = cache(async (trackerId: string) => {
 });
 
 export async function listMembers(trackerId: string) {
+  // Members are added by email before they ever sign in, so the Slack ID is only known once they have.
   return db
-    .select()
+    .select({
+      email: trackerMembers.email,
+      role: trackerMembers.role,
+      // Raw SQL: Drizzle leaves columns unqualified here, and a bare "email" would bind to users.
+      name: sql<string | null>`(select u.name from users u where lower(u.email) = tracker_members.email order by u.last_login_at desc limit 1)`,
+      slackId: sql<string | null>`(select u.slack_id from users u where lower(u.email) = tracker_members.email and u.slack_id is not null order by u.last_login_at desc limit 1)`,
+    })
     .from(trackerMembers)
     .where(eq(trackerMembers.trackerId, trackerId))
     .orderBy(asc(trackerMembers.addedAt));

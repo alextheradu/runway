@@ -43,6 +43,13 @@
       "when": 1795834717322,
       "tag": "0005_ships_import",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795835033157,
+      "tag": "0006_project_slack_avatars",
+      "breakpoints": true
     }
   ]
 }

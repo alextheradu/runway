@@ -1,18 +1,11 @@
+import { Avatar } from "@/components/ui/Avatar";
 import styles from "./shell.module.css";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function UserMenu({ name, email }: { name: string | null; email: string }) {
-  const initials = (name ?? email)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
+export function UserMenu({ name, email, slackId }: { name: string | null; email: string; slackId?: string | null }) {
   return (
     <div className={styles.user}>
-      <span className={styles.avatar} aria-hidden>
-        {initials}
-      </span>
+      <Avatar slackId={slackId} label={name ?? email} />
       <span className={styles.userText}>
         <span className={styles.userName}>{name ?? email.split("@")[0]}</span>
         <span className={styles.userEmail}>{email}</span>

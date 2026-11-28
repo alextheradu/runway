@@ -80,6 +80,8 @@ async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["p
             members={members.map((member) => ({
               email: member.email,
               role: member.role,
+              name: member.name,
+              slackId: member.slackId,
               staff: isStaffEmail(member.email, accessPolicy()),
             }))}
             me={user.email.toLowerCase()}

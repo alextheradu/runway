@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { addMember, removeMember } from "@/lib/actions/trackers";
 import { roleLabels } from "@/lib/access";
+import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Field, FormMessage } from "@/components/ui/Field";
@@ -16,7 +17,7 @@ export function Members({
   canManage,
 }: {
   trackerId: string;
-  members: { email: string; role: "owner" | "editor"; staff: boolean }[];
+  members: { email: string; role: "owner" | "editor"; staff: boolean; name: string | null; slackId: string | null }[];
   me: string;
   canManage: boolean;
 }) {
@@ -33,6 +34,7 @@ export function Members({
       <ul className={styles.memberList} role="list">
         {members.map((member) => (
           <li key={member.email} className={styles.member}>
+            <Avatar slackId={member.slackId} label={member.name ?? member.email} />
             <span className={styles.memberEmail}>
               {member.email}
               {member.email === me && " (you)"}

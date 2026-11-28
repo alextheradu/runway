@@ -8,6 +8,7 @@ import { fetchShipsPrograms, sameProgram } from "@/lib/ships";
 import { getTrackerOr404 } from "@/lib/trackers";
 import { countsForIncome, earnedCents, matchFines, memoMatches, memoPatterns } from "@/lib/wps";
 import { buttonClass } from "@/components/ui/Button";
+import { Avatar } from "@/components/ui/Avatar";
 import { Chip, type Tone } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -153,19 +154,24 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
                 {shown.map((project) => (
                   <tr key={project.id}>
                     <td>
-                      <span className={styles.title}>
-                        {project.url ? (
-                          <a href={project.url} target="_blank" rel="noreferrer">
-                            {project.title ?? project.externalId}
-                          </a>
-                        ) : (
-                          (project.title ?? project.externalId)
-                        )}
-                      </span>
-                      <span className={styles.meta}>
-                        {project.author ? `${project.author} · ` : ""}
-                        {fromShips(project.externalId) ? "Ships" : project.externalId}
-                      </span>
+                      <div className={styles.projectCell}>
+                        <Avatar slackId={project.authorSlackId} label={project.author ?? project.title ?? "?"} size={28} />
+                        <div>
+                          <span className={styles.title}>
+                            {project.url ? (
+                              <a href={project.url} target="_blank" rel="noreferrer">
+                                {project.title ?? project.externalId}
+                              </a>
+                            ) : (
+                              (project.title ?? project.externalId)
+                            )}
+                          </span>
+                          <span className={styles.meta}>
+                            {project.author ? `${project.author} · ` : ""}
+                            {fromShips(project.externalId) ? "Ships" : project.externalId}
+                          </span>
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <Chip tone={statusTone[project.status]}>{statusLabel[project.status]}</Chip>

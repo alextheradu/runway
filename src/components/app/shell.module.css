@@ -145,18 +145,6 @@
   padding: var(--space-3) var(--space-1) 0;
   border-top: 1px solid var(--border);
 }
-.avatar {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--surface-3);
-  color: var(--text-2);
-  font-size: 10.5px;
-  font-weight: 800;
-}
 .userText {
   display: grid;
   min-width: 0;

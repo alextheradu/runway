@@ -208,6 +208,8 @@ export const projects = pgTable(
     title: text("title"),
     url: text("url"),
     author: text("author"),
+    /** Author's Slack ID, for their profile picture. */
+    authorSlackId: text("author_slack_id"),
     status: projectStatus("status").notNull().default("pending"),
     approvedSeconds: integer("approved_seconds").notNull().default(0),
     coins: bigint("coins", { mode: "number" }).notNull().default(0),

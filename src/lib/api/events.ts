@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, eventType, projectEvents, projects, type EventType, type Project, type Tracker } from "../db";
+import { isSlackId } from "../slack";
 import { InputError, optionalDate, optionalNumber, optionalString, readCents, readSeconds } from "./http";
 
 export type EventResult = { replayed: boolean; event: typeof projectEvents.$inferSelect; project: Project | null };
@@ -27,6 +28,7 @@ export async function applyEvent(tracker: Tracker, body: Record<string, unknown>
         title: optionalString(projectInput.title, "project.title", 300),
         url: optionalString(projectInput.url, "project.url", 1000),
         author: optionalString(projectInput.author, "project.author", 200),
+        authorSlackId: slackIdInput(projectInput.slackId),
       }
     : {};
 
@@ -92,6 +94,12 @@ export async function applyEvent(tracker: Tracker, body: Record<string, unknown>
   });
 }
 
+function slackIdInput(value: unknown) {
+  const id = optionalString(value, "project.slackId", 30);
+  if (id !== undefined && !isSlackId(id)) throw new InputError("`project.slackId` should look like U01ABCDEF.");
+  return id;
+}
+
 export function projectJson(project: Project, rateCents: number) {
   const counts = project.status === "approved" || project.status === "paid_out";
   const earned = Math.round((project.approvedSeconds * rateCents) / 36_000);
@@ -100,6 +108,7 @@ export function projectJson(project: Project, rateCents: number) {
     title: project.title,
     url: project.url,
     author: project.author,
+    slackId: project.authorSlackId,
     status: project.status,
     hours: Math.round(project.approvedSeconds / 36) / 100,
     wps: Math.round(project.approvedSeconds / 360) / 100,

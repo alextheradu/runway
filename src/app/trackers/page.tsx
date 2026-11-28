@@ -35,7 +35,7 @@ async function TrackerList() {
     <>
       <header className={shell.topBar}>
         <Logo />
-        <UserMenu name={user.name} email={user.email} />
+        <UserMenu name={user.name} email={user.email} slackId={user.slackId} />
       </header>
       <main className={shell.page}>
         <PageHeader

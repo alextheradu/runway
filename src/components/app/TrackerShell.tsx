@@ -39,7 +39,7 @@ export function TrackerShell({ tracker, user, openCount, children }: { tracker: 
           ]}
         />
         <div className={styles.sidebarFoot}>
-          <UserMenu name={user.name} email={user.email} />
+          <UserMenu name={user.name} email={user.email} slackId={user.slackId} />
         </div>
       </aside>
       <main className={styles.main}>

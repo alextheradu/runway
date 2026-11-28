@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import { db, projectEvents, projects, trackers, type Tracker } from "./db";
+import { isSlackId } from "./slack";
 import { entryAuthor, entryTitle, fetchShipsEntries, sameProgram } from "./ships";
 
 export const shipsPrefix = "ships:";
@@ -22,6 +23,7 @@ export async function syncShips(tracker: Pick<Tracker, "id" | "shipsYsws">): Pro
     title: entryTitle(entry),
     url: entry.demoUrl ?? entry.codeUrl,
     author: entryAuthor(entry),
+    authorSlackId: isSlackId(entry.slackId) ? entry.slackId : null,
     status: "approved" as const,
     approvedSeconds: Math.round(entry.hours * 3600),
     approvedAt: entry.approvedAt,
@@ -41,6 +43,7 @@ export async function syncShips(tracker: Pick<Tracker, "id" | "shipsYsws">): Pro
             title: sql`excluded.title`,
             url: sql`excluded.url`,
             author: sql`excluded.author`,
+            authorSlackId: sql`excluded.author_slack_id`,
             approvedSeconds: sql`excluded.approved_seconds`,
             approvedAt: sql`coalesce(${projects.approvedAt}, excluded.approved_at)`,
             updatedAt: sql`excluded.updated_at`,
@@ -50,6 +53,7 @@ export async function syncShips(tracker: Pick<Tracker, "id" | "shipsYsws">): Pro
             sql`${projects.title} is distinct from excluded.title`,
             sql`${projects.url} is distinct from excluded.url`,
             sql`${projects.author} is distinct from excluded.author`,
+            sql`${projects.authorSlackId} is distinct from excluded.author_slack_id`,
             sql`${projects.approvedSeconds} <> excluded.approved_seconds`,
             sql`${projects.approvedAt} is null`,
           ),
