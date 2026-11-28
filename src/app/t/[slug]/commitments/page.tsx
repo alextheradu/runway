@@ -105,7 +105,7 @@ async function Commitments({ params, searchParams }: PageProps<"/t/[slug]/commit
             </Panel>
           )}
           {refunds.length > 0 && (
-            <Panel title="Refunds due" hint={`${refunds.length} · ${total(refunds, (item) => item.refundCents ?? 0)} · not counted until it lands`}>
+            <Panel title="Refunds due" hint={`${refunds.length} · ${total(refunds, (item) => item.refundCents ?? 0)} · counted as free`}>
               {list(refunds)}
             </Panel>
           )}

@@ -1,8 +1,8 @@
 "use server";
 
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, max, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { categories, db, ruleField, rules, transactions } from "../db";
+import { categories, commitments, db, ruleField, rules, transactions } from "../db";
 import { categoryBelongs, requireTrackerAccess } from "../trackers";
 import { categoryColors } from "../colors";
 import { done, failed, money, oneOf, text, type ActionState } from "./form";
@@ -68,6 +68,60 @@ export async function setTransactionCategory(
   await db
     .update(transactions)
     .set({ categoryId })
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done();
+}
+
+async function findTransaction(trackerId: string, transactionId: string) {
+  const [row] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.trackerId, trackerId), eq(transactions.id, transactionId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Mark a purchase as getting money back (`cents`), or clear it with `null`. */
+export async function expectRefund(trackerId: string, transactionId: string, cents: number | null): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  const purchase = await findTransaction(tracker.id, transactionId);
+  if (!purchase || purchase.amountCents >= 0) return failed("Only money going out can be refunded.");
+  if (cents !== null && (!Number.isSafeInteger(cents) || cents <= 0)) return failed("Refund needs to be a dollar amount above zero.");
+  if (cents !== null && cents > -purchase.amountCents) return failed("The refund can't be more than the purchase.");
+  await db
+    .update(transactions)
+    .set(cents === null ? { refundCents: null, refundTransactionId: null } : { refundCents: cents })
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done();
+}
+
+/** Fold the deposit that refunded a purchase into it, so the pair nets out. `null` splits them again. */
+export async function mergeRefund(trackerId: string, transactionId: string, refundId: string | null): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  const purchase = await findTransaction(tracker.id, transactionId);
+  if (!purchase || purchase.amountCents >= 0) return failed("Only money going out can be refunded.");
+  if (refundId) {
+    const deposit = await findTransaction(tracker.id, refundId);
+    if (!deposit || deposit.amountCents <= 0) return failed("Pick money that came in.");
+    const [elsewhere] = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(eq(transactions.trackerId, tracker.id), eq(transactions.refundTransactionId, refundId), ne(transactions.id, transactionId)),
+      )
+      .limit(1);
+    const [onCommitment] = await db
+      .select({ id: commitments.id })
+      .from(commitments)
+      .where(and(eq(commitments.trackerId, tracker.id), eq(commitments.refundTransactionId, refundId)))
+      .limit(1);
+    if (elsewhere || onCommitment) return failed("That deposit is already the refund for something else.");
+  }
+  await db
+    .update(transactions)
+    .set({ refundTransactionId: refundId })
     .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
   revalidatePath(`/t/${tracker.slug}`, "layout");
   return done();

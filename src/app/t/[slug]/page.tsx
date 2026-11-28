@@ -100,7 +100,7 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
                   {summary.refundsDueCents > 0 && (
                     <>
                       {" · "}
-                      <Link href={`${base}/commitments`} title="Not counted as free until it lands on HCB">
+                      <Link href={`${base}/commitments`} title="Counted as free, since it's coming back">
                         +{formatCents(summary.refundsDueCents, { whole: true })} refunds due
                       </Link>
                     </>

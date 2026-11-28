@@ -36,6 +36,8 @@ export type BudgetTransaction = {
   date: string;
   type: string | null;
   categoryId: string | null;
+  refundCents?: number | null;
+  refundTransactionId?: string | null;
 };
 
 export type BudgetRule = { categoryId: string; field: "memo" | "type"; pattern: string };
@@ -131,6 +133,44 @@ export const isLive = (commitment: BudgetCommitment, today: string, programEnd: 
 export const refundDue = (commitment: Pick<BudgetCommitment, "status" | "refundCents" | "refundedAt" | "repeats">) =>
   !commitment.repeats && !!commitment.refundCents && !commitment.refundedAt && commitment.status === "paid";
 
+export type RefundLinks = {
+  /** Outgoing id → cents coming back, whether it already landed or is still expected. */
+  credit: Map<string, number>;
+  /** Incoming ids already folded into the purchase they refunded. */
+  merged: Set<string>;
+  /** Outgoing id → the incoming transaction that refunded it. */
+  landed: Map<string, BudgetTransaction>;
+  /** Expected refunds that haven't landed yet. */
+  dueCents: number;
+};
+
+/**
+ * Refunds on HCB transactions. A purchase merged with the deposit that refunded it nets out (both
+ * drop out of spend). A purchase still waiting on a refund counts only what won't come back.
+ */
+export function refundLinks(transactions: BudgetTransaction[]): RefundLinks {
+  const byId = new Map(transactions.map((txn) => [txn.id, txn]));
+  const links: RefundLinks = { credit: new Map(), merged: new Set(), landed: new Map(), dueCents: 0 };
+  for (const txn of transactions) {
+    if (txn.amountCents >= 0) continue;
+    const refund = txn.refundTransactionId ? byId.get(txn.refundTransactionId) : undefined;
+    if (refund && refund.amountCents > 0 && !links.merged.has(refund.id)) {
+      links.merged.add(refund.id);
+      links.landed.set(txn.id, refund);
+      links.credit.set(txn.id, Math.min(refund.amountCents, -txn.amountCents));
+    } else if (txn.refundCents && txn.refundCents > 0) {
+      const due = Math.min(txn.refundCents, -txn.amountCents);
+      links.credit.set(txn.id, due);
+      links.dueCents += due;
+    }
+  }
+  return links;
+}
+
+/** What an outgoing transaction really costs once refunds are taken off. */
+export const netOut = (txn: BudgetTransaction, links: RefundLinks) =>
+  txn.amountCents < 0 ? -txn.amountCents - (links.credit.get(txn.id) ?? 0) : 0;
+
 export function categorize(transaction: BudgetTransaction, rules: BudgetRule[]): string | null {
   if (transaction.categoryId) return transaction.categoryId;
   const memo = transaction.memo.toLowerCase();
@@ -171,15 +211,23 @@ export function summarize(
   const held = (item: BudgetCommitment) => commitmentHeld(item, today, tracker.endsOn);
   const committedCents = sum(open.filter((item) => item.status === "committed").map(held));
   const plannedCents = sum(open.filter((item) => item.status === "planned").map(held));
-  const refundsDueCents = sum(commitments.filter(refundDue).map((item) => item.refundCents ?? 0));
+  const links = refundLinks(transactions);
+  const owed = commitments.filter(refundDue);
+  // A purchase whose refund is already tracked on its commitment isn't counted twice.
+  const owedOnCommitment = new Set(owed.map((item) => item.hcbTransactionId));
+  const owedOnTransactions = [...links.credit]
+    .filter(([id]) => !links.landed.has(id) && !owedOnCommitment.has(id))
+    .map(([, cents]) => cents);
+  const refundsDueCents = sum(owed.map((item) => item.refundCents ?? 0)) + sum(owedOnTransactions);
   const liabilityCents = unitsToCents(tracker.outstandingUnits, tracker.unitValueMicros);
   const heldCents =
     committedCents + (tracker.countPlanned ? plannedCents : 0) + liabilityCents + finesPendingCents + tracker.reserveCents;
-  const freeCents = tracker.balanceCents - heldCents;
+  // Refunds still due are money we're sure is coming back, so it isn't spent.
+  const freeCents = tracker.balanceCents - heldCents + refundsDueCents;
 
   const since = addDays(today, -30);
-  const burn30Cents = -sum(
-    transactions.filter((txn) => txn.amountCents < 0 && txn.date > since && txn.date <= today).map((txn) => txn.amountCents),
+  const burn30Cents = sum(
+    transactions.filter((txn) => txn.amountCents < 0 && txn.date > since && txn.date <= today).map((txn) => netOut(txn, links)),
   );
   const dailyBurn = burn30Cents / 30;
 
@@ -245,10 +293,12 @@ export function rollupCategories(
   const refunds = new Map(
     commitments.filter((item) => item.refundTransactionId).map((item) => [item.refundTransactionId!, item.categoryId]),
   );
+  const links = refundLinks(transactions);
   for (const txn of transactions) {
     if (tracker.startsOn && txn.date < tracker.startsOn) continue;
-    if (txn.amountCents < 0) row(bucket(categorize(txn, rules))).spentCents -= txn.amountCents;
-    else if (refunds.has(txn.id)) row(bucket(refunds.get(txn.id) ?? categorize(txn, rules))).spentCents -= txn.amountCents;
+    if (txn.amountCents < 0) row(bucket(categorize(txn, rules))).spentCents += netOut(txn, links);
+    else if (refunds.has(txn.id) && !links.merged.has(txn.id))
+      row(bucket(refunds.get(txn.id) ?? categorize(txn, rules))).spentCents -= txn.amountCents;
   }
   for (const commitment of commitments) {
     if (!isOpen(commitment)) continue;
@@ -286,7 +336,10 @@ export function suggestPayments(commitments: BudgetCommitment[], transactions: B
 
 /** Pair each refund still due with an incoming HCB transaction for the same amount, after the purchase. */
 export function suggestRefunds(commitments: BudgetCommitment[], transactions: BudgetTransaction[]) {
-  const linked = new Set(commitments.map((item) => item.refundTransactionId).filter(Boolean));
+  const linked = new Set<string | null | undefined>([
+    ...commitments.map((item) => item.refundTransactionId),
+    ...transactions.map((txn) => txn.refundTransactionId),
+  ]);
   const used = new Set<string>();
   const suggestions = new Map<string, BudgetTransaction>();
   const oldestFirst = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
@@ -305,6 +358,29 @@ export function suggestRefunds(commitments: BudgetCommitment[], transactions: Bu
   return suggestions;
 }
 
+/** Deposits that could be the refund for `purchase`: not already used, dated around or after it, exact amount first. */
+export function refundCandidates(
+  purchase: BudgetTransaction,
+  transactions: BudgetTransaction[],
+  taken: Set<string>,
+  limit = 8,
+) {
+  const since = addDays(purchase.date, -3);
+  const want = purchase.refundCents || -purchase.amountCents;
+  return transactions
+    .filter((txn) => txn.amountCents > 0 && txn.date >= since && !taken.has(txn.id))
+    .sort((a, b) => Number(b.amountCents === want) - Number(a.amountCents === want) || a.date.localeCompare(b.date))
+    .slice(0, limit);
+}
+
+/** Every deposit that's already spoken for as some refund. */
+export const takenRefunds = (commitments: BudgetCommitment[], transactions: BudgetTransaction[]) =>
+  new Set(
+    [...commitments.map((item) => item.refundTransactionId), ...transactions.map((txn) => txn.refundTransactionId)].filter(
+      (id): id is string => !!id,
+    ),
+  );
+
 export function weeklySpend(transactions: BudgetTransaction[], today: string, weeks: number) {
   const todayMs = toDay(today);
   const weekday = (new Date(todayMs).getUTCDay() + 6) % 7;
@@ -315,12 +391,14 @@ export function weeklySpend(transactions: BudgetTransaction[], today: string, we
     inCents: 0,
   }));
   const firstMs = toDay(buckets[0].weekStart);
+  const links = refundLinks(transactions);
   for (const txn of transactions) {
+    if (links.merged.has(txn.id)) continue;
     const ms = toDay(txn.date);
     if (ms < firstMs || ms > todayMs) continue;
     const bucket = buckets[Math.floor((ms - firstMs) / (7 * dayMs))];
     if (!bucket) continue;
-    if (txn.amountCents < 0) bucket.outCents -= txn.amountCents;
+    if (txn.amountCents < 0) bucket.outCents += netOut(txn, links);
     else bucket.inCents += txn.amountCents;
   }
   return buckets;

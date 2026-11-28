@@ -173,6 +173,10 @@ export const transactions = pgTable(
     userName: text("user_name"),
     tags: jsonb("tags").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    /** Outgoing only: money we expect back. Counted as not spent until it lands or is cleared. */
+    refundCents: bigint("refund_cents", { mode: "number" }),
+    /** Outgoing only: the incoming transaction that refunded it. The pair nets out and shows as one row. */
+    refundTransactionId: text("refund_transaction_id"),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

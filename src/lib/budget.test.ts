@@ -8,7 +8,10 @@ import {
   nthCharge,
   rollupCategories,
   suggestPayments,
+  refundCandidates,
+  refundLinks,
   suggestRefunds,
+  takenRefunds,
   summarize,
   weeklySpend,
   type BudgetCommitment,
@@ -237,7 +240,7 @@ describe("repeating commitments", () => {
 });
 
 describe("refunds", () => {
-  it("shows refunds due without counting them as free", () => {
+  it("counts refunds due as money that isn't spent", () => {
     const summary = summarize(
       tracker,
       [
@@ -251,7 +254,7 @@ describe("refunds", () => {
     );
     expect(summary.refundsDueCents).toBe(5_000);
     expect(summary.committedCents).toBe(3_000);
-    expect(summary.freeCents).toBe(100_000 - 3_000 - 2_000 - 5_000);
+    expect(summary.freeCents).toBe(100_000 - 3_000 - 2_000 - 5_000 + 5_000);
   });
 
   it("matches an incoming deposit after the purchase was paid", () => {
@@ -272,6 +275,66 @@ describe("refunds", () => {
       "2026-11-27",
     );
     expect(rows[0]).toMatchObject({ categoryId: "hw", spentCents: 0, remainingCents: 10_000 });
+  });
+});
+
+describe("transaction refunds", () => {
+  const line = [{ id: "ai", allocatedCents: 10_000 }];
+  const rollup = (transactions: BudgetTransaction[]) =>
+    rollupCategories({ startsOn: null, endsOn: null, countPlanned: true }, line, [], [], transactions, "2026-11-27")[0];
+
+  it("nets a purchase merged with the deposit that refunded it", () => {
+    const back = txn({ amountCents: 2_500, date: "2026-11-05", memo: "From HQ Claude Clearinghouse" });
+    const out = txn({ amountCents: -2_500, date: "2026-11-01", categoryId: "ai", refundTransactionId: back.id });
+    expect(rollup([out, back]).spentCents).toBe(0);
+    const weeks = weeklySpend([out, back], "2026-11-27", 5);
+    expect(weeks.reduce((total, week) => total + week.outCents + week.inCents, 0)).toBe(0);
+    expect(summarize(tracker, [], [out, back], "2026-11-10").burn30Cents).toBe(0);
+  });
+
+  it("keeps the part of a partial refund that didn't come back", () => {
+    const back = txn({ amountCents: 1_000 });
+    const out = txn({ amountCents: -2_500, categoryId: "ai", refundTransactionId: back.id });
+    expect(rollup([out, back]).spentCents).toBe(1_500);
+  });
+
+  it("doesn't spend a refund that's still on its way, and counts it as free", () => {
+    const out = txn({ amountCents: -4_000, categoryId: "ai", refundCents: 4_000 });
+    expect(rollup([out]).spentCents).toBe(0);
+    const base = summarize(tracker, [], [], "2026-11-27");
+    const summary = summarize(tracker, [], [out], "2026-11-27");
+    expect(summary.refundsDueCents).toBe(4_000);
+    expect(summary.freeCents).toBe(base.freeCents + 4_000);
+  });
+
+  it("stops counting it as due once the deposit is merged", () => {
+    const back = txn({ amountCents: 4_000 });
+    const out = txn({ amountCents: -4_000, refundCents: 4_000, refundTransactionId: back.id });
+    expect(summarize(tracker, [], [out, back], "2026-11-27").refundsDueCents).toBe(0);
+  });
+
+  it("doesn't double count a refund already tracked on its commitment", () => {
+    const out = txn({ amountCents: -5_000, refundCents: 5_000 });
+    const item = commitment({ status: "paid", unitCents: 5_000, refundCents: 5_000, hcbTransactionId: out.id });
+    expect(summarize(tracker, [item], [out], "2026-11-27").refundsDueCents).toBe(5_000);
+  });
+
+  it("never lets one deposit refund two purchases", () => {
+    const back = txn({ amountCents: 1_000 });
+    const first = txn({ amountCents: -1_000, refundTransactionId: back.id });
+    const second = txn({ amountCents: -1_000, refundTransactionId: back.id });
+    expect(refundLinks([first, second, back]).credit.size).toBe(1);
+  });
+
+  it("suggests unused deposits around the purchase, exact amount first", () => {
+    const out = txn({ amountCents: -3_000, date: "2026-11-10" });
+    const early = txn({ amountCents: 3_000, date: "2026-10-01" });
+    const other = txn({ amountCents: 900, date: "2026-11-11" });
+    const exact = txn({ amountCents: 3_000, date: "2026-11-20" });
+    const used = txn({ amountCents: 3_000, date: "2026-11-12" });
+    const linked = txn({ amountCents: -3_000, refundTransactionId: used.id });
+    const all = [out, early, other, exact, used, linked];
+    expect(refundCandidates(out, all, takenRefunds([], all)).map((item) => item.id)).toEqual([exact.id, other.id]);
   });
 });
 

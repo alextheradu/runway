@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { categorize } from "@/lib/budget";
+import { categorize, netOut, refundCandidates, refundLinks, takenRefunds } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
 import { getTrackerOr404 } from "@/lib/trackers";
@@ -14,6 +14,7 @@ import { Panel } from "@/components/ui/Panel";
 import { numClass, Table } from "@/components/ui/Table";
 import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CategorySelect } from "@/components/app/CategorySelect";
+import { RefundControls, type Deposit } from "@/components/app/RefundControls";
 import styles from "@/components/app/transactions.module.css";
 
 export const metadata: Metadata = { title: "Ledger" };
@@ -43,6 +44,17 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
   const incomePatterns = memoPatterns(tracker.incomeMemo);
   const finePatterns = memoPatterns(tracker.fineMemo);
   const options = overview.categoryList.map((category) => ({ id: category.id, name: category.name }));
+  const links = refundLinks(overview.transactionList);
+  const taken = takenRefunds(overview.commitmentList, overview.transactionList);
+  const onCommitment = new Set(
+    overview.commitmentList.filter((item) => item.refundCents && item.hcbTransactionId).map((item) => item.hcbTransactionId),
+  );
+  const deposit = (txn: { id: string; memo: string; date: string; amountCents: number }): Deposit => ({
+    id: txn.id,
+    memo: txn.memo,
+    date: txn.date,
+    amountCents: txn.amountCents,
+  });
 
   const rows = overview.transactionList
     .map((txn) => {
@@ -50,6 +62,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
       return { txn, effective: txn.categoryId ?? ruleCategory, ruleCategory };
     })
     .filter(({ txn, effective }) => {
+      if (links.merged.has(txn.id)) return false;
       if (search && !`${txn.memo} ${txn.userName ?? ""} ${txn.type ?? ""}`.toLowerCase().includes(search)) return false;
       if (direction === "in" && txn.amountCents < 0) return false;
       if (direction === "out" && txn.amountCents >= 0) return false;
@@ -59,7 +72,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
     });
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
-  const out = rows.reduce((sum, { txn }) => sum + (txn.amountCents < 0 ? -txn.amountCents : 0), 0);
+  const out = rows.reduce((sum, { txn }) => sum + netOut(txn, links), 0);
   const into = rows.reduce((sum, { txn }) => sum + (txn.amountCents > 0 ? txn.amountCents : 0), 0);
 
   const href = (changes: Record<string, string | number | null>) => {
@@ -122,6 +135,19 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
                       {txn.pending && <Chip tone="warn" dashed>Pending</Chip>}
                       {txn.type && <span>{txn.type.replaceAll("_", " ")}</span>}
                       {txn.userName && <span>· {txn.userName}</span>}
+                      {txn.amountCents < 0 &&
+                        (onCommitment.has(txn.id) ? (
+                          <span>· refund tracked on its commitment</span>
+                        ) : (
+                          <RefundControls
+                            trackerId={tracker.id}
+                            purchase={{ id: txn.id, memo: txn.memo, amountCents: txn.amountCents, refundCents: txn.refundCents }}
+                            landed={links.landed.has(txn.id) ? deposit(links.landed.get(txn.id)!) : null}
+                            candidates={
+                              links.landed.has(txn.id) ? [] : refundCandidates(txn, overview.transactionList, taken).map(deposit)
+                            }
+                          />
+                        ))}
                     </span>
                   </td>
                   <td className={styles.lineCell}>
@@ -137,7 +163,16 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
                       <span className={styles.muted}>—</span>
                     )}
                   </td>
-                  <td className={`${numClass} ${txn.amountCents > 0 ? styles.in : ""}`}>{formatCents(txn.amountCents, { signed: true })}</td>
+                  <td className={`${numClass} ${txn.amountCents > 0 ? styles.in : ""}`}>
+                    {links.credit.has(txn.id) ? (
+                      <>
+                        {formatCents(-netOut(txn, links), { signed: true })}
+                        <span className={styles.was}>{formatCents(txn.amountCents, { signed: true })}</span>
+                      </>
+                    ) : (
+                      formatCents(txn.amountCents, { signed: true })
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

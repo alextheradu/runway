@@ -61,3 +61,88 @@
   justify-content: space-between;
   margin-top: var(--space-4);
 }
+
+.refund {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-decoration-color: var(--border-2);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.linkButton:hover {
+  color: var(--text);
+}
+.suggestion {
+  padding: 2px 10px;
+  border: 1px dashed color-mix(in srgb, var(--ok) 55%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.suggestion strong {
+  color: var(--ok);
+}
+.refundError {
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+.dialogLead {
+  margin: 0 0 var(--space-4);
+  font-weight: 650;
+}
+.dialogSection {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.dialogSection h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.candidates {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.candidates li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.candidates li:last-child {
+  border-bottom: 0;
+}
+.expectForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.was {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-decoration: line-through;
+}

@@ -121,7 +121,7 @@ export function CommitmentForm({
             name="refundable"
             checked={refundable}
             onChange={(event) => setRefundable(event.target.checked)}
-            hint="Still held until it's paid. After that the refund shows as due until it lands on HCB."
+            hint="Still held until it's paid. After that the refund counts as free and shows as due until it lands on HCB."
           >
             Will be refunded
           </CheckRow>
