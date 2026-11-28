@@ -1,4 +1,4 @@
-name: Publish Runway image
+name: Publish and deploy Runway
 
 on:
   push:
@@ -9,9 +9,13 @@ permissions:
   contents: read
   packages: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: runway-image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   IMAGE: ghcr.io/alextheradu/runway
@@ -64,7 +68,7 @@ jobs:
   image:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -77,6 +81,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify and report the deployable image
+        id: image
         run: |
           tag="$IMAGE:$GITHUB_SHA"
           docker buildx imagetools create --tag "$tag" "$tag-amd64" "$tag-arm64"
@@ -87,4 +92,58 @@ jobs:
           digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -er '.digest')
           image_ref="$IMAGE@$digest"
           printf '%s\n' "$image_ref"
-          printf 'Deploy `%s` in Dokploy.\n' "$image_ref" >> "$GITHUB_STEP_SUMMARY"
+          printf 'ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
+          printf 'Published `%s`.\n' "$image_ref" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Promote the current main commit
+        id: promote
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo 'A newer commit is on main. Skipping deployment of this image.'
+            exit 0
+          fi
+          docker buildx imagetools create --tag "$IMAGE:production" "$IMAGE_REF"
+          printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+
+      - name: Trigger Dokploy and verify production
+        if: steps.promote.outputs.ready == 'true'
+        env:
+          DOKPLOY_DEPLOY_WEBHOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
+          SITE_URL: https://runway.alexradu.app
+        run: |
+          if [[ -z "$DOKPLOY_DEPLOY_WEBHOOK" ]]; then
+            echo '::error::Set the DOKPLOY_DEPLOY_WEBHOOK repository secret to enable Runway deployments.'
+            exit 1
+          fi
+
+          payload=$(jq -nc --arg sha "$GITHUB_SHA" --arg image "$IMAGE:production" '{
+            head_commit: {id: $sha},
+            registry_package: {package_version: {package_url: $image}}
+          }')
+          curl --fail --silent --show-error --max-time 20 \
+            --header 'X-GitHub-Event: registry_package' --json "$payload" "$DOKPLOY_DEPLOY_WEBHOOK" \
+            | jq -e '.message == "Application deployed successfully"' >/dev/null
+
+          matches=0
+          deadline=$((SECONDS + 180))
+          while (( SECONDS < deadline )); do
+            homepage=$(curl --fail --silent --max-time 8 "$SITE_URL/?verify=$GITHUB_SHA-$SECONDS" || true)
+            if [[ "$homepage" == *"data-dpl-id=\"$GITHUB_SHA\""* ]] &&
+              curl --fail --silent --max-time 8 "$SITE_URL/api/health" | jq -e '.ok' >/dev/null; then
+              matches=$((matches + 1))
+              if (( matches == 3 )); then
+                printf 'Production is serving `%s` and passes `/api/health`.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            else
+              matches=0
+            fi
+            sleep 5
+          done
+          echo "::error::Production did not consistently serve $GITHUB_SHA. Check the Dokploy rollout."
+          exit 1

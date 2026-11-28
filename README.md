@@ -88,17 +88,19 @@ docker run -p 3000:3000 \
 
 ### Dokploy on x86 and ARM64
 
-GitHub Actions publishes a private `ghcr.io/alextheradu/runway` image for `linux/amd64` and `linux/arm64`
-for each push to `main`. Set the `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` Actions secret before building.
+GitHub Actions publishes a private `ghcr.io/alextheradu/runway` image for `linux/amd64` and `linux/arm64`.
+After both builds succeed for the current `main` commit, it promotes the image to `:production` and triggers
+Dokploy. Set the `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` and `DOKPLOY_DEPLOY_WEBHOOK` Actions secrets. Use the
+Runway application's deploy webhook URL for the latter.
 
-Use the **Docker** source in Dokploy with GHCR pull credentials and the `ghcr.io/alextheradu/runway@sha256:…`
-reference from the workflow summary. Each Swarm node pulls the image variant for its CPU. Keep two replicas
-with a maximum of one per node to place one on each server. Both replicas need the same `DATABASE_URL`.
+Set the Dokploy **Docker** source to `ghcr.io/alextheradu/runway:production` with GHCR pull credentials and
+enable **Auto Deploy**. Each Swarm node pulls the image variant for its CPU. Keep two replicas with a maximum
+of one per node to place one on each server. Both replicas need the same `DATABASE_URL`.
 In **Swarm Settings**, set **Update Config** and **Rollback Config** to **Stop First** with parallelism 1.
 Each task then frees its node's slot before its replacement starts. Set the update failure action to **Rollback**.
 
-After deploying, check `/api/health` and verify the `data-dpl-id` attribute on the live homepage matches the
-published commit. This confirms the live site moved to the new build even if Dokploy marked the job done earlier.
+The workflow checks `/api/health` and verifies that the `data-dpl-id` attribute on the live homepage matches the
+published commit. The workflow summary also records the immutable image digest for a manual rollback.
 
 ## Development
 
