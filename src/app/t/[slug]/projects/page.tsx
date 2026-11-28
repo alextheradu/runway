@@ -90,7 +90,7 @@ async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects"
           </div>
           <div>
             <dt>Rate</dt>
-            <dd>{formatCents(tracker.wpsRateCents, { whole: true })}/WPS</dd>
+            <dd>{formatCents(tracker.wpsRateCents, { whole: true })}/WP</dd>
           </div>
         </dl>
 
