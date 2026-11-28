@@ -13,12 +13,20 @@ concurrency:
   group: runway-image-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IMAGE: ghcr.io/alextheradu/runway
+
 jobs:
-  image:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      IMAGE: ghcr.io/alextheradu/runway
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
       - name: Check the build secret
         env:
@@ -28,11 +36,6 @@ jobs:
             echo 'Set the NEXT_SERVER_ACTIONS_ENCRYPTION_KEY repository secret before building.' >&2
             exit 1
           fi
-
-      - name: Set up ARM64 emulation
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -44,30 +47,44 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish both platforms
-        id: build
+      - name: Build and publish ${{ matrix.arch }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SERVER_ACTIONS_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
         with:
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: DEPLOYMENT_ID=${{ github.sha }}
           secret-envs: server_actions_key=SERVER_ACTIONS_KEY
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+  image:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify and report the deployable image
-        env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          image_ref="$IMAGE@$IMAGE_DIGEST"
-          docker buildx imagetools inspect --raw "$image_ref" | jq -e '
+          tag="$IMAGE:$GITHUB_SHA"
+          docker buildx imagetools create --tag "$tag" "$tag-amd64" "$tag-arm64"
+          docker buildx imagetools inspect --raw "$tag" | jq -e '
             [.manifests[].platform | select(.os == "linux") | .architecture]
             | index("amd64") != null and index("arm64") != null
           '
+          digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -er '.digest')
+          image_ref="$IMAGE@$digest"
+          printf '%s\n' "$image_ref"
           printf 'Deploy `%s` in Dokploy.\n' "$image_ref" >> "$GITHUB_STEP_SUMMARY"
