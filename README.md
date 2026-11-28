@@ -84,7 +84,19 @@ docker run -p 3000:3000 \
 - `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a build arg: generate it once (`openssl rand -base64 32`) and reuse
   it for every build, or forms open in someone's tab break after a deploy.
 - At auth.hackclub.com, register `APP_URL/auth/callback` as the redirect URI.
-- Works as-is on Coolify / Dokploy / Fly / Railway: point them at the Dockerfile and set the env vars above.
+- For a single host, point your deployment platform at the Dockerfile and set the env vars above.
+
+### Dokploy on x86 and ARM64
+
+GitHub Actions publishes a private `ghcr.io/alextheradu/runway` image for `linux/amd64` and `linux/arm64`
+for each push to `main`. Set the `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` Actions secret before building.
+
+Use the **Docker** source in Dokploy with GHCR pull credentials and the `ghcr.io/alextheradu/runway@sha256:…`
+reference from the workflow summary. Each Swarm node pulls the image variant for its CPU. Keep two replicas
+with a maximum of one per node to place one on each server. Both replicas need the same `DATABASE_URL`.
+
+After deploying, check `/api/health` and verify the `data-dpl-id` attribute on the live homepage matches the
+published commit. This confirms the live site moved to the new build even if Dokploy marked the job done earlier.
 
 ## Development
 
