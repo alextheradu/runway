@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import type { ProjectStatus } from "@/lib/db";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
@@ -14,11 +13,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { numClass, Table } from "@/components/ui/Table";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { FineButton } from "@/components/projects/FineButton";
 import styles from "@/components/projects/projects.module.css";
 
 export const metadata: Metadata = { title: "Projects" };
+
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
 
 const statusTone: Record<ProjectStatus, Tone> = { pending: "neutral", approved: "blue", paid_out: "ok", recalled: "danger" };
 const statusLabel: Record<ProjectStatus, string> = { pending: "Pending", approved: "Approved", paid_out: "Paid out", recalled: "Recalled" };
@@ -26,11 +28,7 @@ const filters = ["all", "approved", "paid_out", "recalled", "pending"] as const;
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export default function ProjectsPage(props: PageProps<"/t/[slug]/projects">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Projects {...props} />
-    </Suspense>
-  );
+  return <Projects {...props} />;
 }
 
 async function Projects({ params, searchParams }: PageProps<"/t/[slug]/projects">) {

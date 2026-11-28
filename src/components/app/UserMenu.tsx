@@ -1,6 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
 import styles from "./shell.module.css";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemePicker } from "./ThemePicker";
 
 export function UserMenu({ name, email, slackId }: { name: string | null; email: string; slackId?: string | null }) {
   return (
@@ -10,7 +10,7 @@ export function UserMenu({ name, email, slackId }: { name: string | null; email:
         <span className={styles.userName}>{name ?? email.split("@")[0]}</span>
         <span className={styles.userEmail}>{email}</span>
       </span>
-      <ThemeToggle />
+      <ThemePicker />
       <form action="/auth/logout" method="post">
         <button type="submit" className={styles.themeToggle} aria-label="Sign out" title="Sign out">
           <span aria-hidden>⏻</span>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { isStaffEmail } from "@/lib/access";
 import { isStaff } from "@/lib/auth/session";
 import { accessPolicy } from "@/lib/env";
@@ -8,7 +7,6 @@ import { fetchShipsPrograms } from "@/lib/ships";
 import { getTrackerOr404, listMembers } from "@/lib/trackers";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CurrencyForm } from "@/components/settings/CurrencyForm";
 import { DeleteTracker } from "@/components/settings/DeleteTracker";
 import { GeneralForm } from "@/components/settings/GeneralForm";
@@ -18,12 +16,12 @@ import forms from "@/components/app/forms.module.css";
 
 export const metadata: Metadata = { title: "Settings" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 export default function SettingsPage({ params }: PageProps<"/t/[slug]/settings">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Settings params={params} />
-    </Suspense>
-  );
+  return <Settings params={params} />;
 }
 
 async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["params"] }) {

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { addDays, isLive, nextCharge } from "@/lib/budget";
 import { formatCents, formatNumber } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
@@ -15,19 +14,18 @@ import { BudgetLinesTable } from "@/components/app/BudgetLinesTable";
 import { RunwayBar } from "@/components/app/RunwayBar";
 import { SpendChart } from "@/components/app/SpendChart";
 import { SyncButton } from "@/components/app/SyncButton";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CommitmentList } from "@/components/commitments/CommitmentList";
 import { NewCommitmentButton } from "@/components/commitments/NewCommitmentButton";
 import styles from "@/components/app/overview.module.css";
 
 export const metadata: Metadata = { title: "Overview" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 export default function OverviewPage({ params }: PageProps<"/t/[slug]">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Overview params={params} />
-    </Suspense>
-  );
+  return <Overview params={params} />;
 }
 
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

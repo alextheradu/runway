@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { asc, eq } from "drizzle-orm";
-import { Suspense } from "react";
 import { apiKeys, db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { getTrackerOr404 } from "@/lib/trackers";
@@ -8,20 +7,19 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { Table } from "@/components/ui/Table";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { DeleteKey, KeyForm } from "@/components/api/KeyForm";
 import styles from "@/components/api/api.module.css";
 
 export const metadata: Metadata = { title: "API" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export default function ApiPage({ params }: PageProps<"/t/[slug]/api-keys">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Api params={params} />
-    </Suspense>
-  );
+  return <Api params={params} />;
 }
 
 async function Api({ params }: { params: PageProps<"/t/[slug]/api-keys">["params"] }) {

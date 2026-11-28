@@ -1,0 +1,299 @@
+/*
+ * Extra themes. Each one sets data-theme on <html>; dark ones also get .dark (globals.css), so
+ * anything not overridden here falls back to Runway's own light or dark values.
+ * The ids must match src/lib/themes.ts.
+ */
+
+/* AMOLED: Runway dark with true-black neutrals. */
+:root[data-theme="amoled"] {
+  --bg: #000;
+  --surface: #000;
+  --surface-2: #0b0b0d;
+  --surface-3: #17171a;
+  --sunken: #000;
+  --border: #1e1e22;
+  --border-2: #2a2a30;
+  --border-3: #3e3e46;
+  --text: #f5f5f7;
+  --text-2: #b3b3bc;
+  --text-3: #8a8a94;
+  --mark-track: #17171a;
+  --mark-neutral: #34343c;
+  --mark-reserve: #4a4a54;
+  --shadow-sm: none;
+  --shadow: 0 0 0 1px #1e1e22;
+  --shadow-lg: 0 0 0 1px #2a2a30, 0 24px 60px rgb(0 0 0 / 0.8);
+}
+
+/* Palette themes derive their accents and chart marks from their own colors. */
+:root:is(
+    [data-theme="latte"],
+    [data-theme="frappe"],
+    [data-theme="macchiato"],
+    [data-theme="mocha"],
+    [data-theme="nord"],
+    [data-theme="gruvbox"],
+    [data-theme="dracula"],
+    [data-theme="rose-pine"],
+    [data-theme="tokyo-night"],
+    [data-theme="solarized"]
+  ) {
+  --primary-hover: color-mix(in srgb, var(--primary) 85%, var(--text));
+  --primary-soft: color-mix(in srgb, var(--primary) 16%, transparent);
+  --ring: color-mix(in srgb, var(--primary) 40%, transparent);
+  --ok: var(--green);
+  --warn: var(--yellow);
+  --danger: var(--red);
+  --mark-committed: var(--orange);
+  --mark-currency: var(--purple);
+  --mark-free: var(--green);
+  --mark-reserve: var(--border-3);
+  --mark-fines: var(--blue);
+  --mark-over: var(--red);
+  --mark-neutral: var(--border-2);
+  --mark-track: var(--surface-3);
+}
+
+/* Catppuccin — https://catppuccin.com/palette */
+:root[data-theme="latte"] {
+  --bg: #e6e9ef;
+  --surface: #eff1f5;
+  --surface-2: #e9ecf1;
+  --surface-3: #dce0e8;
+  --sunken: #e6e9ef;
+  --border: #ccd0da;
+  --border-2: #bcc0cc;
+  --border-3: #acb0be;
+  --text: #4c4f69;
+  --text-2: #5c5f77;
+  --text-3: #6c6f85;
+  --primary: #8839ef;
+  --on-primary: #eff1f5;
+  --red: #d20f39;
+  --orange: #fe640b;
+  --yellow: #df8e1d;
+  --green: #40a02b;
+  --cyan: #179299;
+  --blue: #1e66f5;
+  --purple: #8839ef;
+  --slate: #7c7f93;
+}
+:root[data-theme="frappe"] {
+  --bg: #232634;
+  --surface: #303446;
+  --surface-2: #373b4f;
+  --surface-3: #414559;
+  --sunken: #292c3c;
+  --border: #414559;
+  --border-2: #51576d;
+  --border-3: #626880;
+  --text: #c6d0f5;
+  --text-2: #b5bfe2;
+  --text-3: #a5adce;
+  --primary: #ca9ee6;
+  --on-primary: #232634;
+  --red: #e78284;
+  --orange: #ef9f76;
+  --yellow: #e5c890;
+  --green: #a6d189;
+  --cyan: #81c8be;
+  --blue: #8caaee;
+  --purple: #ca9ee6;
+  --slate: #949cbb;
+}
+:root[data-theme="macchiato"] {
+  --bg: #181926;
+  --surface: #24273a;
+  --surface-2: #2c3045;
+  --surface-3: #363a4f;
+  --sunken: #1e2030;
+  --border: #363a4f;
+  --border-2: #494d64;
+  --border-3: #5b6078;
+  --text: #cad3f5;
+  --text-2: #b8c0e0;
+  --text-3: #a5adcb;
+  --primary: #c6a0f6;
+  --on-primary: #181926;
+  --red: #ed8796;
+  --orange: #f5a97f;
+  --yellow: #eed49f;
+  --green: #a6da95;
+  --cyan: #8bd5ca;
+  --blue: #8aadf4;
+  --purple: #c6a0f6;
+  --slate: #939ab7;
+}
+:root[data-theme="mocha"] {
+  --bg: #11111b;
+  --surface: #1e1e2e;
+  --surface-2: #262637;
+  --surface-3: #313244;
+  --sunken: #181825;
+  --border: #313244;
+  --border-2: #45475a;
+  --border-3: #585b70;
+  --text: #cdd6f4;
+  --text-2: #bac2de;
+  --text-3: #a6adc8;
+  --primary: #cba6f7;
+  --on-primary: #11111b;
+  --red: #f38ba8;
+  --orange: #fab387;
+  --yellow: #f9e2af;
+  --green: #a6e3a1;
+  --cyan: #94e2d5;
+  --blue: #89b4fa;
+  --purple: #cba6f7;
+  --slate: #9399b2;
+}
+
+/* Nord — https://www.nordtheme.com */
+:root[data-theme="nord"] {
+  --bg: #242933;
+  --surface: #2e3440;
+  --surface-2: #343b49;
+  --surface-3: #3b4252;
+  --sunken: #292e39;
+  --border: #3b4252;
+  --border-2: #434c5e;
+  --border-3: #4c566a;
+  --text: #eceff4;
+  --text-2: #d8dee9;
+  --text-3: #a3adbf;
+  --primary: #88c0d0;
+  --on-primary: #242933;
+  --red: #bf616a;
+  --orange: #d08770;
+  --yellow: #ebcb8b;
+  --green: #a3be8c;
+  --cyan: #8fbcbb;
+  --blue: #81a1c1;
+  --purple: #b48ead;
+  --slate: #8a94a8;
+}
+
+/* Gruvbox dark — https://github.com/morhetz/gruvbox */
+:root[data-theme="gruvbox"] {
+  --bg: #1d2021;
+  --surface: #282828;
+  --surface-2: #32302f;
+  --surface-3: #3c3836;
+  --sunken: #1d2021;
+  --border: #3c3836;
+  --border-2: #504945;
+  --border-3: #665c54;
+  --text: #ebdbb2;
+  --text-2: #d5c4a1;
+  --text-3: #a89984;
+  --primary: #fe8019;
+  --on-primary: #1d2021;
+  --red: #fb4934;
+  --orange: #fe8019;
+  --yellow: #fabd2f;
+  --green: #b8bb26;
+  --cyan: #8ec07c;
+  --blue: #83a598;
+  --purple: #d3869b;
+  --slate: #928374;
+}
+
+/* Dracula — https://draculatheme.com */
+:root[data-theme="dracula"] {
+  --bg: #21222c;
+  --surface: #282a36;
+  --surface-2: #2e303e;
+  --surface-3: #363849;
+  --sunken: #21222c;
+  --border: #363849;
+  --border-2: #44475a;
+  --border-3: #6272a4;
+  --text: #f8f8f2;
+  --text-2: #d4d6e4;
+  --text-3: #9ba3c9;
+  --primary: #bd93f9;
+  --on-primary: #21222c;
+  --red: #ff5555;
+  --orange: #ffb86c;
+  --yellow: #f1fa8c;
+  --green: #50fa7b;
+  --cyan: #8be9fd;
+  --blue: #6c9bf5;
+  --purple: #bd93f9;
+  --slate: #8a92b8;
+}
+
+/* Rosé Pine — https://rosepinetheme.com/palette */
+:root[data-theme="rose-pine"] {
+  --bg: #191724;
+  --surface: #1f1d2e;
+  --surface-2: #232136;
+  --surface-3: #2a273f;
+  --sunken: #191724;
+  --border: #2a273f;
+  --border-2: #403d52;
+  --border-3: #524f67;
+  --text: #e0def4;
+  --text-2: #c4c1dc;
+  --text-3: #908caa;
+  --primary: #eb6f92;
+  --on-primary: #191724;
+  --red: #eb6f92;
+  --orange: #ea9a97;
+  --yellow: #f6c177;
+  --green: #9ccfd8;
+  --cyan: #9ccfd8;
+  --blue: #3e8fb0;
+  --purple: #c4a7e7;
+  --slate: #908caa;
+}
+
+/* Tokyo Night — https://github.com/folke/tokyonight.nvim */
+:root[data-theme="tokyo-night"] {
+  --bg: #16161e;
+  --surface: #1a1b26;
+  --surface-2: #1f2030;
+  --surface-3: #292e42;
+  --sunken: #16161e;
+  --border: #292e42;
+  --border-2: #3b4261;
+  --border-3: #545c7e;
+  --text: #c0caf5;
+  --text-2: #a9b1d6;
+  --text-3: #868fb8;
+  --primary: #7aa2f7;
+  --on-primary: #16161e;
+  --red: #f7768e;
+  --orange: #ff9e64;
+  --yellow: #e0af68;
+  --green: #9ece6a;
+  --cyan: #7dcfff;
+  --blue: #7aa2f7;
+  --purple: #bb9af7;
+  --slate: #737aa2;
+}
+
+/* Solarized light — https://ethanschoonover.com/solarized */
+:root[data-theme="solarized"] {
+  --bg: #eee8d5;
+  --surface: #fdf6e3;
+  --surface-2: #f7f0dc;
+  --surface-3: #eee8d5;
+  --sunken: #f5efdc;
+  --border: #e4ddc8;
+  --border-2: #d6cfb8;
+  --border-3: #93a1a1;
+  --text: #073642;
+  --text-2: #586e75;
+  --text-3: #657b83;
+  --primary: #268bd2;
+  --on-primary: #fdf6e3;
+  --red: #dc322f;
+  --orange: #cb4b16;
+  --yellow: #b58900;
+  --green: #859900;
+  --cyan: #2aa198;
+  --blue: #268bd2;
+  --purple: #6c71c4;
+  --slate: #839496;
+}

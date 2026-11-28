@@ -57,6 +57,12 @@ export const isStaff = (user: Pick<User, "email">) => isStaffEmail(user.email, a
 
 export const isAdmin = (user: Pick<User, "email">) => isAdminEmail(user.email, accessPolicy());
 
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (!isAdmin(user)) throw new Error("Only admins can do that.");
+  return user;
+}
+
 export async function requireStaff() {
   const user = await requireUser();
   if (!isStaff(user)) throw new Error("Only Hack Club staff can do that.");

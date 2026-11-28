@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { categorize, netOut, refundCandidates, refundLinks, takenRefunds } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
@@ -12,22 +11,21 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { numClass, Table } from "@/components/ui/Table";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CategorySelect } from "@/components/app/CategorySelect";
 import { RefundControls, type Deposit } from "@/components/app/RefundControls";
 import styles from "@/components/app/transactions.module.css";
 
 export const metadata: Metadata = { title: "Ledger" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 const pageSize = 100;
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "2-digit", timeZone: "UTC" });
 
 export default function LedgerPage(props: PageProps<"/t/[slug]/ledger">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Ledger {...props} />
-    </Suspense>
-  );
+  return <Ledger {...props} />;
 }
 
 async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {

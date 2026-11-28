@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import styles from "./shell.module.css";
+import { useDismiss } from "./useDismiss";
 
 export type OrgOption = { id: string; slug: string; name: string; hcbSlug: string; hcbLogo: string | null };
 
@@ -10,32 +11,25 @@ function OrgLogo({ src }: { src: string | null }) {
   return src ? <img className={styles.orgLogo} src={src} alt="" /> : <span className={styles.orgLogo} aria-hidden />;
 }
 
-export function OrgSwitcher({ current, orgs, canCreate }: { current: OrgOption; orgs: OrgOption[]; canCreate: boolean }) {
+export function OrgSwitcher({
+  current,
+  orgs,
+  canCreate,
+  admin,
+}: {
+  current: OrgOption;
+  orgs: OrgOption[];
+  canCreate: boolean;
+  admin: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, root, button);
 
-  const close = () => setOpen(false);
 
   return (
     <div ref={root} className={styles.switcherWrap}>
@@ -92,6 +86,11 @@ export function OrgSwitcher({ current, orgs, canCreate }: { current: OrgOption; 
             {canCreate && (
               <Link href="/trackers/new" className={styles.switcherAction} onClick={close}>
                 + New tracker
+              </Link>
+            )}
+            {admin && (
+              <Link href="/admin" className={styles.switcherAction} onClick={close}>
+                Admin
               </Link>
             )}
           </div>

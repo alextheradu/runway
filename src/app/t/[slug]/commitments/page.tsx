@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { commitmentHeld, commitmentTotal, isLive, refundDue } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
@@ -8,7 +7,6 @@ import { getTrackerOr404 } from "@/lib/trackers";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CommitmentList } from "@/components/commitments/CommitmentList";
 import { NewCommitmentButton } from "@/components/commitments/NewCommitmentButton";
 import { buttonClass } from "@/components/ui/Button";
@@ -16,15 +14,15 @@ import styles from "@/components/commitments/commitments.module.css";
 
 export const metadata: Metadata = { title: "Commitments" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 const views = { open: "Open", closed: "Paid & cancelled", all: "All" } as const;
 type View = keyof typeof views;
 
 export default function CommitmentsPage(props: PageProps<"/t/[slug]/commitments">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Commitments {...props} />
-    </Suspense>
-  );
+  return <Commitments {...props} />;
 }
 
 async function Commitments({ params, searchParams }: PageProps<"/t/[slug]/commitments">) {

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { categorize } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
@@ -10,7 +9,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { numClass, Table } from "@/components/ui/Table";
 import { BudgetMeter } from "@/components/app/BudgetMeter";
-import { PageSkeleton } from "@/components/app/TrackerShell";
 import { CategoryRowActions } from "@/components/budget/CategoryRowActions";
 import { DeleteRuleButton } from "@/components/budget/DeleteRuleButton";
 import { NewCategoryButton } from "@/components/budget/NewCategoryButton";
@@ -20,12 +18,12 @@ import styles from "@/components/budget/budget.module.css";
 
 export const metadata: Metadata = { title: "Budget" };
 
+// Navigating between tracker pages keeps the current page on screen until the next one is ready,
+// instead of flashing a skeleton. That is a blocking navigation on purpose, so skip the instant check.
+export const instant = false;
+
 export default function BudgetPage({ params }: PageProps<"/t/[slug]/budget">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Budget params={params} />
-    </Suspense>
-  );
+  return <Budget params={params} />;
 }
 
 async function Budget({ params }: { params: PageProps<"/t/[slug]/budget">["params"] }) {

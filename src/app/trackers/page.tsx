@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { isStaff, requireUser } from "@/lib/auth/session";
+import { isAdmin, isStaff, requireUser } from "@/lib/auth/session";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
 import { listTrackersFor } from "@/lib/trackers";
@@ -29,6 +29,7 @@ async function TrackerList() {
   const rows = await listTrackersFor(user);
   const overviews = await Promise.all(rows.map((row) => getOverview(row.tracker)));
   const staff = isStaff(user);
+  const admin = isAdmin(user);
 
   return (
     <>
@@ -39,11 +40,15 @@ async function TrackerList() {
         <PageHeader
           title="Trackers"
           actions={
-            staff &&
-            rows.length > 0 && (
-              <ButtonLink href="/trackers/new" variant="primary">
-                New tracker
-              </ButtonLink>
+            (admin || (staff && rows.length > 0)) && (
+              <>
+                {admin && <ButtonLink href="/admin">Admin</ButtonLink>}
+                {staff && rows.length > 0 && (
+                  <ButtonLink href="/trackers/new" variant="primary">
+                    New tracker
+                  </ButtonLink>
+                )}
+              </>
             )
           }
         />
