@@ -23,8 +23,9 @@ export async function loadAdminData() {
     db
       .select({
         user: users,
-        sessions: sql<number>`(select count(*)::int from ${sessions} where ${sessions.userId} = ${users.id} and ${sessions.expiresAt} > now())`,
-        trackers: sql<number>`(select count(*)::int from ${trackerMembers} where ${trackerMembers.email} = lower(${users.email}))`,
+        // Explicit aliases: Drizzle drops table prefixes in single-table selects, so `${users.id}` would bind to the subquery's table.
+        sessions: sql<number>`(select count(*)::int from sessions s where s.user_id = users.id and s.expires_at > now())`,
+        trackers: sql<number>`(select count(*)::int from tracker_members m where m.email = lower(users.email))`,
       })
       .from(users)
       .orderBy(desc(users.lastLoginAt)),
