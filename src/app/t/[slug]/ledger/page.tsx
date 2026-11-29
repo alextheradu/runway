@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { categorize, netOut, refundCandidates, refundLinks, takenRefunds } from "@/lib/budget";
+import { categorize, netOut, refundCandidates, refundLinks, takenRefunds, uncategorizedOut } from "@/lib/budget";
 import { formatCents } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
 import { getTrackerOr404 } from "@/lib/trackers";
@@ -68,6 +68,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
       if (line && line !== "none" && effective !== line) return false;
       return true;
     });
+  const unsorted = uncategorizedOut(overview.transactionList, overview.ruleList).length;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
   const out = rows.reduce((sum, { txn }) => sum + netOut(txn, links), 0);
@@ -104,7 +105,15 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
         <button type="submit" className={buttonClass({ size: "md" })}>
           Filter
         </button>
+        {unsorted > 0 && !(line === "none" && direction === "out") && options.length > 0 && (
+          <Link className={styles.uncategorized} href={href({ line: "none", dir: "out", q: null })}>
+            {unsorted.toLocaleString("en-US")} purchase{unsorted === 1 ? "" : "s"} need a line
+          </Link>
+        )}
       </form>
+      {line === "none" && unsorted > 0 && options.length > 0 && (
+        <p className={styles.tip}>Pick a line on a row and you&apos;ll get the option to make it a rule, so similar purchases sort themselves.</p>
+      )}
 
       <Panel title={`${rows.length.toLocaleString("en-US")} transactions`} hint={`${formatCents(out, { whole: true })} out · ${formatCents(into, { whole: true })} in`}>
         {visible.length === 0 ? (
@@ -153,6 +162,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
                       <CategorySelect
                         trackerId={tracker.id}
                         transactionId={txn.id}
+                        memo={txn.memo}
                         value={txn.categoryId}
                         ruleName={ruleCategory ? (categoryById.get(ruleCategory)?.name ?? null) : null}
                         options={options}

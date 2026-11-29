@@ -98,28 +98,30 @@ async function Budget({ params }: { params: PageProps<"/t/[slug]/budget">["param
           )}
         </Panel>
 
-        <Panel title="Rules" hint="First match wins">
-          {options.length ? (
-            <RuleForm trackerId={tracker.id} categories={options} />
-          ) : (
-            <p className={styles.hint}>Add a budget line first.</p>
-          )}
-          {overview.ruleList.length > 0 && (
-            <ul className={styles.rules} role="list">
-              {overview.ruleList.map((rule) => (
-                <li key={rule.id} className={styles.rule}>
-                  <span>{rule.field === "memo" ? "Memo contains" : "Type is"}</span>
-                  <code>{rule.pattern}</code>
-                  <span>→ {categoryById.get(rule.categoryId)?.name ?? "deleted line"}</span>
-                  <span className={styles.ruleCount}>
-                    {matches.get(rule.id) ?? 0} transaction{matches.get(rule.id) === 1 ? "" : "s"}
-                  </span>
-                  <DeleteRuleButton trackerId={tracker.id} ruleId={rule.id} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+        <section id="rules">
+          <Panel title="Rules" hint="First match wins. Tip: you can also make rules straight from the ledger.">
+            {options.length ? (
+              <RuleForm trackerId={tracker.id} categories={options} />
+            ) : (
+              <p className={styles.hint}>Add a budget line first.</p>
+            )}
+            {overview.ruleList.length > 0 && (
+              <ul className={styles.rules} role="list">
+                {overview.ruleList.map((rule) => (
+                  <li key={rule.id} className={styles.rule}>
+                    <span>{rule.field === "memo" ? "Memo contains" : "Type is"}</span>
+                    <code>{rule.pattern}</code>
+                    <span>→ {categoryById.get(rule.categoryId)?.name ?? "deleted line"}</span>
+                    <span className={styles.ruleCount}>
+                      {matches.get(rule.id) ?? 0} transaction{matches.get(rule.id) === 1 ? "" : "s"}
+                    </span>
+                    <DeleteRuleButton trackerId={tracker.id} ruleId={rule.id} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </section>
       </div>
     </>
   );

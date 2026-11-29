@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { addDays, isLive, nextCharge } from "@/lib/budget";
+import { cookies } from "next/headers";
+import { addDays, isLive, nextCharge, uncategorizedOut } from "@/lib/budget";
 import { formatCents, formatNumber } from "@/lib/money";
 import { getOverview } from "@/lib/overview";
+import { setupCookie, setupFinished, setupSteps } from "@/lib/setup";
 import { isStale } from "@/lib/sync";
-import { getTrackerOr404 } from "@/lib/trackers";
+import { getTrackerOr404, listMembers } from "@/lib/trackers";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { AffordCheck } from "@/components/app/AffordCheck";
 import { BudgetLinesTable } from "@/components/app/BudgetLinesTable";
+import { FreeBreakdown } from "@/components/app/FreeBreakdown";
 import { RunwayBar } from "@/components/app/RunwayBar";
+import { SetupChecklist } from "@/components/app/SetupChecklist";
 import { SpendChart } from "@/components/app/SpendChart";
 import { SyncButton } from "@/components/app/SyncButton";
 import { CommitmentList } from "@/components/commitments/CommitmentList";
@@ -34,7 +38,7 @@ const dateLabel = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`)
 async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }) {
   const { slug } = await params;
   const { tracker } = await getTrackerOr404(slug);
-  const overview = await getOverview(tracker);
+  const [overview, members, cookieStore] = await Promise.all([getOverview(tracker), listMembers(tracker.id), cookies()]);
   const { summary, wps, today } = overview;
   const base = `/t/${tracker.slug}`;
   const categories = overview.categoryList.map((category) => ({ id: category.id, name: category.name }));
@@ -44,6 +48,18 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
   const runsOutOn = summary.runwayDays !== null ? addDays(today, summary.runwayDays) : null;
   const runsOutEarly = !!runsOutOn && !!tracker.endsOn && runsOutOn < tracker.endsOn;
   const over = summary.health === "over";
+  const steps = setupSteps({
+    categories: overview.categoryList.length,
+    rules: overview.ruleList.length,
+    uncategorizedOut: uncategorizedOut(overview.transactionList, overview.ruleList).length,
+    projects: overview.projectList.length,
+    commitments: overview.commitmentList.length,
+    members: members.length,
+    endsOn: tracker.endsOn,
+    shipsYsws: tracker.shipsYsws,
+    currencyName: tracker.currencyName,
+  });
+  const showSetup = !setupFinished(steps) && !cookieStore.has(setupCookie(tracker.id));
 
   return (
     <>
@@ -65,6 +81,7 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
       />
 
       <div className={styles.grid}>
+        {showSetup && <SetupChecklist trackerId={tracker.id} base={base} steps={steps} />}
         <div className={styles.split}>
           <Panel title="Free to spend" className={over ? styles.overPanel : undefined}>
             <div className={styles.heroHead}>
@@ -82,7 +99,7 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
                   {summary.runwayDays !== null && (
                     <>
                       {" · "}
-                      <span data-warn={runsOutEarly || undefined}>
+                      <span data-warn={runsOutEarly || undefined} title="At the last 30 days' spending pace">
                         lasts {formatNumber(summary.runwayDays)}d{runsOutOn && ` (${dateLabel(runsOutOn)})`}
                       </span>
                     </>
@@ -107,6 +124,7 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
               </div>
             </div>
             <RunwayBar summary={summary} currencyName={tracker.currencyName} countPlanned={tracker.countPlanned} />
+            <FreeBreakdown summary={summary} base={base} currencyName={tracker.currencyName} countPlanned={tracker.countPlanned} />
           </Panel>
 
           <Panel

@@ -183,6 +183,22 @@ export function categorize(transaction: BudgetTransaction, rules: BudgetRule[]):
   return null;
 }
 
+/** Money going out that neither a manual pick nor a rule puts on a budget line. */
+export const uncategorizedOut = (transactions: BudgetTransaction[], rules: BudgetRule[]) =>
+  transactions.filter((txn) => txn.amountCents < 0 && categorize(txn, rules) === null);
+
+const patternNoise = new Set(["paypal", "the", "inc", "llc", "ltd", "com", "www", "http", "https", "pos", "debit", "purchase", "payment", "online"]);
+
+/**
+ * A short, broad memo pattern for a rule, like "amazon" from "AMAZON MKTPL*ZH12K".
+ * It's always a substring of the lowercased memo, so a rule made from it matches this transaction.
+ */
+export function suggestPattern(memo: string): string {
+  const words = memo.toLowerCase().match(/[a-z]+/g) ?? [];
+  const word = words.find((item) => item.length >= 3 && !patternNoise.has(item));
+  return word ?? memo.trim().toLowerCase().slice(0, 40);
+}
+
 export type Summary = {
   balanceCents: number;
   committedCents: number;

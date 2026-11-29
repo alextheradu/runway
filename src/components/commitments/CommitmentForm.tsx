@@ -145,12 +145,14 @@ export function CommitmentForm({
             <input type="radio" name="status" value="committed" defaultChecked={draft.status !== "planned"} />
             <span>
               <strong>Committed</strong>
+              <small>It&apos;s agreed. Held back from free money.</small>
             </span>
           </label>
           <label>
             <input type="radio" name="status" value="planned" defaultChecked={draft.status === "planned"} />
             <span>
               <strong>Planned</strong>
+              <small>Might happen. Lets you see it coming before it&apos;s certain.</small>
             </span>
           </label>
         </fieldset>

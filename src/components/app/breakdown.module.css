@@ -1,0 +1,75 @@
+.details {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.details summary {
+  width: fit-content;
+  padding-top: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.details summary:hover {
+  color: var(--text);
+}
+
+.table {
+  width: 100%;
+  margin-top: var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.table th,
+.table td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: baseline;
+}
+.table th {
+  font-weight: 650;
+  text-align: left;
+}
+.table th a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-2);
+  text-underline-offset: 2px;
+}
+.table th a:hover {
+  color: var(--primary);
+}
+.table th span {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.table td {
+  padding-left: var(--space-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+.table tr[data-muted] td {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.table tfoot th,
+.table tfoot td {
+  border-bottom: 0;
+  font-size: var(--text-md);
+  font-weight: 750;
+}
+.table tfoot td[data-over] {
+  color: var(--danger);
+}
+
+.note {
+  margin-top: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}

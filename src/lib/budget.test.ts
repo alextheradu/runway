@@ -13,6 +13,8 @@ import {
   suggestRefunds,
   takenRefunds,
   summarize,
+  suggestPattern,
+  uncategorizedOut,
   weeklySpend,
   type BudgetCommitment,
   type BudgetTracker,
@@ -146,6 +148,33 @@ describe("categorize", () => {
   it("matches type exactly", () => {
     expect(categorize(txn({ type: "card_grant" }), rules)).toBe("grants");
     expect(categorize(txn({ type: "card_grant_topup" }), rules)).toBeNull();
+  });
+});
+
+describe("uncategorizedOut", () => {
+  it("lists only money going out with no manual line and no rule", () => {
+    const rules = [{ categoryId: "shop", field: "memo" as const, pattern: "amazon" }];
+    const loose = txn({ memo: "DIGIKEY" });
+    const list = [txn({ memo: "AMAZON" }), txn({ memo: "Mouser", categoryId: "parts" }), txn({ memo: "Refund", amountCents: 500 }), loose];
+    expect(uncategorizedOut(list, rules)).toEqual([loose]);
+  });
+});
+
+describe("suggestPattern", () => {
+  it("takes the first real word of the memo", () => {
+    expect(suggestPattern("AMAZON MKTPL*ZH12K")).toBe("amazon");
+    expect(suggestPattern("DIGIKEY ELECTRONICS")).toBe("digikey");
+  });
+  it("skips payment processors and short codes", () => {
+    expect(suggestPattern("PAYPAL *JLCPCB")).toBe("jlcpcb");
+    expect(suggestPattern("SQ *BOBA SHOP")).toBe("boba");
+  });
+  it("always matches the memo it came from", () => {
+    for (const memo of ["AMAZON MKTPL*ZH12K", "PAYPAL *JLCPCB", "Card grant to Ana", "12345", "  X  "]) {
+      const pattern = suggestPattern(memo);
+      expect(pattern.length).toBeGreaterThan(0);
+      expect(memo.toLowerCase()).toContain(pattern);
+    }
   });
 });
 

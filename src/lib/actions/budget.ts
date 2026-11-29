@@ -3,7 +3,8 @@
 import { and, eq, max, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { categories, commitments, db, ruleField, rules, transactions } from "../db";
-import { categoryBelongs, requireTrackerAccess } from "../trackers";
+import { categorize } from "../budget";
+import { categoryBelongs, loadBudgetData, requireTrackerAccess } from "../trackers";
 import { categoryColors } from "../colors";
 import { done, failed, money, oneOf, text, type ActionState } from "./form";
 
@@ -49,6 +50,23 @@ export async function addRule(_: ActionState, formData: FormData): Promise<Actio
   await db.insert(rules).values({ trackerId: tracker.id, categoryId, field, pattern });
   revalidatePath(`/t/${tracker.slug}`, "layout");
   return done("Rule added.");
+}
+
+/** Make a memo rule from the ledger, and say how many purchases it sorts now that it exists. */
+export async function addRuleFromLedger(trackerId: string, categoryId: string, rawPattern: string): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  const pattern = rawPattern.trim().slice(0, 120);
+  if (!pattern) return failed("Type what the memo should contain.");
+  if (!categoryId || !(await categoryBelongs(tracker.id, categoryId))) return failed("Pick a budget line.");
+  const [rule] = await db.insert(rules).values({ trackerId: tracker.id, categoryId, field: "memo", pattern }).returning({ id: rules.id });
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+
+  const { ruleList, transactionList } = await loadBudgetData(tracker.id);
+  // Rules are tried oldest first, so an earlier rule can still win for some of these.
+  const sorted = transactionList.filter(
+    (txn) => txn.amountCents < 0 && !txn.categoryId && categorize(txn, ruleList) === categoryId && categorize(txn, ruleList.filter((item) => item.id !== rule.id)) !== categoryId,
+  ).length;
+  return done(sorted ? `Rule added · sorted ${sorted} more` : "Rule added");
 }
 
 export async function deleteRule(trackerId: string, ruleId: string): Promise<ActionState> {

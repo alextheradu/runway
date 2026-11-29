@@ -35,31 +35,35 @@ async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["p
     <>
       <PageHeader title="Settings" />
       <div className="stack">
-        <Panel title="General">
-          <GeneralForm
-            tracker={{
-              id: tracker.id,
-              name: tracker.name,
-              hcbSlug: tracker.hcbSlug,
-              reserve: tracker.reserveCents ? centsToInput(tracker.reserveCents) : "",
-              startsOn: tracker.startsOn,
-              endsOn: tracker.endsOn,
-              countPlanned: tracker.countPlanned,
-            }}
-          />
-        </Panel>
-        <Panel title="WPS income">
-          <IncomeForm
-            tracker={{
-              id: tracker.id,
-              rate: centsToInput(tracker.wpsRateCents),
-              incomeMemo: tracker.incomeMemo,
-              fineMemo: tracker.fineMemo,
-              shipsYsws: tracker.shipsYsws,
-            }}
-            programs={programs}
-          />
-        </Panel>
+        <section id="general">
+          <Panel title="General">
+            <GeneralForm
+              tracker={{
+                id: tracker.id,
+                name: tracker.name,
+                hcbSlug: tracker.hcbSlug,
+                reserve: tracker.reserveCents ? centsToInput(tracker.reserveCents) : "",
+                startsOn: tracker.startsOn,
+                endsOn: tracker.endsOn,
+                countPlanned: tracker.countPlanned,
+              }}
+            />
+          </Panel>
+        </section>
+        <section id="income">
+          <Panel title="WPS income">
+            <IncomeForm
+              tracker={{
+                id: tracker.id,
+                rate: centsToInput(tracker.wpsRateCents),
+                incomeMemo: tracker.incomeMemo,
+                fineMemo: tracker.fineMemo,
+                shipsYsws: tracker.shipsYsws,
+              }}
+              programs={programs}
+            />
+          </Panel>
+        </section>
         <section id="currency">
           <Panel title="Currency" hint="Unspent currency is held back from free money">
             <CurrencyForm
@@ -72,20 +76,22 @@ async function Settings({ params }: { params: PageProps<"/t/[slug]/settings">["p
             />
           </Panel>
         </section>
-        <Panel title="People">
-          <Members
-            trackerId={tracker.id}
-            members={members.map((member) => ({
-              email: member.email,
-              role: member.role,
-              name: member.name,
-              slackId: member.slackId,
-              staff: isStaffEmail(member.email, accessPolicy()),
-            }))}
-            me={user.email.toLowerCase()}
-            canManage={isStaff(user)}
-          />
-        </Panel>
+        <section id="people">
+          <Panel title="People">
+            <Members
+              trackerId={tracker.id}
+              members={members.map((member) => ({
+                email: member.email,
+                role: member.role,
+                name: member.name,
+                slackId: member.slackId,
+                staff: isStaffEmail(member.email, accessPolicy()),
+              }))}
+              me={user.email.toLowerCase()}
+              canManage={isStaff(user)}
+            />
+          </Panel>
+        </section>
         {role === "owner" && (
           <Panel title="Danger zone" className={forms.dangerZone}>
             <DeleteTracker trackerId={tracker.id} name={tracker.name} />
