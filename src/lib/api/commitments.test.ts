@@ -70,6 +70,13 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
   expect(await assigned.json()).toMatchObject({ categoryId: shipping.id });
   const external = await POST(request("POST", { ...order, id: "external", kind: "external" }));
   expect(await external.json()).toMatchObject({ categoryId: null });
+  const reviewerOrders = await Promise.all(["reviewer-a", "reviewer-b"].map((id) =>
+    POST(request("POST", { ...order, id, budgetLine: " Reviewer pay " }))));
+  const [reviewerLine] = await db.select().from(categories).where(eq(categories.name, "Reviewer pay"));
+  expect(reviewerLine.trackerId).toBe(contd.id);
+  for (const response of reviewerOrders) expect(await response.json()).toMatchObject({ kind: "shop", categoryId: reviewerLine.id });
+  const shippingLine = await POST(request("POST", { ...order, id: "shipping-line", kind: "other", budgetLine: "SHIPPING" }));
+  expect(await shippingLine.json()).toMatchObject({ categoryId: shipping.id });
 
   const spending = async () => rollupCategories(contdTracker, [shop, shipping], [],
     await db.select().from(commitments).where(eq(commitments.trackerId, contd.id)), [], "2026-11-27")

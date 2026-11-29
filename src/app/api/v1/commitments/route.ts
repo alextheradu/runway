@@ -10,23 +10,23 @@ const isoDay = (value: unknown, name: string) => {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-async function shopBudgetLine(tx: Tx, trackerId: string, externalId: string) {
-  // Serialize the first Shop line creation when several orders arrive together.
+async function findBudgetLine(tx: Tx, trackerId: string, externalId: string, name: string) {
+  // Serialize the first line creation when several commitments arrive together.
   await tx.select({ id: trackers.id }).from(trackers).where(eq(trackers.id, trackerId)).for("no key update");
 
   const [existing] = await tx.select({ categoryId: commitments.categoryId }).from(commitments)
     .where(and(eq(commitments.trackerId, trackerId), eq(commitments.externalId, externalId)));
   if (existing?.categoryId) return existing.categoryId;
 
-  const [shop] = await tx.select({ id: categories.id }).from(categories)
-    .where(and(eq(categories.trackerId, trackerId), sql`lower(trim(${categories.name})) = 'shop'`))
+  const [line] = await tx.select({ id: categories.id }).from(categories)
+    .where(and(eq(categories.trackerId, trackerId), sql`lower(trim(${categories.name})) = lower(${name})`))
     .orderBy(categories.sortOrder, categories.id).limit(1);
-  if (shop) return shop.id;
+  if (line) return line.id;
 
   const [{ last }] = await tx.select({ last: max(categories.sortOrder) }).from(categories)
     .where(eq(categories.trackerId, trackerId));
   const [created] = await tx.insert(categories)
-    .values({ trackerId, name: "Shop", sortOrder: (last ?? -1) + 1 }).returning({ id: categories.id });
+    .values({ trackerId, name, sortOrder: (last ?? -1) + 1 }).returning({ id: categories.id });
   return created.id;
 }
 
@@ -41,6 +41,8 @@ export async function POST(request: Request) {
       if (!unitCents) throw new InputError("`amount` (dollars) or `amountCents` is required.");
       const kind = (body.kind ?? "shop") as (typeof commitmentKind.enumValues)[number];
       if (!commitmentKind.enumValues.includes(kind)) throw new InputError(`\`kind\` must be one of ${commitmentKind.enumValues.join(", ")}.`);
+      // Named lines are matched case-insensitively and created on first use. Shop orders default to Shop.
+      const budgetLine = optionalString(body.budgetLine, "budgetLine", 60) ?? (kind === "shop" ? "Shop" : undefined);
       const status = (body.status ?? "committed") as (typeof commitmentStatus.enumValues)[number];
       if (!commitmentStatus.enumValues.includes(status)) throw new InputError(`\`status\` must be one of ${commitmentStatus.enumValues.join(", ")}.`);
       const repeats = (body.repeats ?? null) as (typeof commitmentRepeat.enumValues)[number] | null;
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
         notes: optionalString(body.notes, "notes", 2000) ?? null,
       };
       const row = await db.transaction(async (tx) => {
-        const categoryId = kind === "shop" ? await shopBudgetLine(tx, tracker.id, externalId) : null;
+        const categoryId = budgetLine ? await findBudgetLine(tx, tracker.id, externalId, budgetLine) : null;
         const [saved] = await tx.insert(commitments)
           .values({ ...values, trackerId: tracker.id, externalId, createdByEmail: "api", categoryId })
           .onConflictDoUpdate({
