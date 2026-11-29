@@ -158,6 +158,7 @@ jobs:
         if: steps.promote.outputs.ready == 'true'
         env:
           DOKPLOY_DEPLOY_WEBHOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SITE_URL: https://runway.alexradu.app
         run: |
           if [[ -z "$DOKPLOY_DEPLOY_WEBHOOK" ]]; then
@@ -165,12 +166,15 @@ jobs:
             exit 1
           fi
 
-          payload=$(jq -nc --arg sha "$GITHUB_SHA" --arg image "$IMAGE:production" '{
-            head_commit: {id: $sha},
-            registry_package: {package_version: {package_url: $image}}
+          # Dokploy titles registry_package deployments "Docker GHCR image pushed: <image>".
+          # A push event makes it use head_commit.message, and a Docker app then deploys
+          # its configured image (the :production tag promoted above).
+          subject=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
+          payload=$(jq -nc --arg sha "$GITHUB_SHA" --arg message "$subject" '{
+            head_commit: {id: $sha, message: $message}
           }')
           curl --fail --silent --show-error --max-time 20 \
-            --header 'X-GitHub-Event: registry_package' --json "$payload" "$DOKPLOY_DEPLOY_WEBHOOK" \
+            --header 'X-GitHub-Event: push' --json "$payload" "$DOKPLOY_DEPLOY_WEBHOOK" \
             | jq -e '.message == "Application deployed successfully"' >/dev/null
 
           matches=0
