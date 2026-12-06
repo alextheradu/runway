@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { Table } from "@/components/ui/Table";
+import { agentPrompt } from "@/lib/api/agentPrompt";
+import { CopyPrompt } from "@/components/api/CopyPrompt";
 import { DeleteKey, KeyForm } from "@/components/api/KeyForm";
 import styles from "@/components/api/api.module.css";
 
@@ -27,6 +29,14 @@ async function Api({ params }: { params: PageProps<"/t/[slug]/api-keys">["params
   const { tracker } = await getTrackerOr404(slug);
   const keys = await db.select().from(apiKeys).where(eq(apiKeys.trackerId, tracker.id)).orderBy(asc(apiKeys.createdAt));
   const base = `${appUrl()}/api/v1`;
+  const prompt = agentPrompt({
+    appUrl: appUrl(),
+    trackerName: tracker.name,
+    trackerSlug: tracker.slug,
+    shipsYsws: tracker.shipsYsws,
+    currencyName: tracker.currencyName,
+    unitValueMicros: tracker.unitValueMicros,
+  });
   const auth = `-H "Authorization: Bearer $RUNWAY_KEY" -H "Content-Type: application/json"`;
 
   const endpoints = [
@@ -79,6 +89,22 @@ curl -X PATCH ${base}/commitments/order_42 ${auth} -d '{ "status": "paid" }'`,
     <>
       <PageHeader title="API" />
       <div className="stack">
+        <Panel
+          title="Set up with AI"
+          hint="A prompt that connects your YSWS's code to this tracker."
+          action={<CopyPrompt prompt={prompt} />}
+        >
+          <ol className={styles.steps}>
+            <li>Open Claude Code, Codex or Cursor in your YSWS&apos;s repo.</li>
+            <li>Paste the prompt and press enter.</li>
+            <li>It ends with what&apos;s left for you: make a key below and set it as <code>RUNWAY_KEY</code>.</li>
+          </ol>
+          <details className={styles.prompt}>
+            <summary>Read the prompt</summary>
+            <pre className={styles.code}>{prompt}</pre>
+          </details>
+        </Panel>
+
         <Panel title="Keys">
           <KeyForm trackerId={tracker.id} />
           {keys.length > 0 ? (

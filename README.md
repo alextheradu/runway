@@ -37,6 +37,14 @@ Make a key on the tracker's **API** page, then send `Authorization: Bearer rw_â€
 | `PATCH /commitments/:id` | `{ "status": "paid" }` when it ships, or `"cancelled"` (stops a repeating one). `{ "refunded": true }` once its refund lands. |
 | `GET /summary`, `/projects`, `/events` | Read back the numbers. Money is in cents. |
 
+### Set up with AI
+
+The **API** page has a **Copy prompt** button. Paste it into a coding agent (Claude Code, Codex, Cursor) inside
+your YSWS's repo: it finds where projects get approved, paid and recalled, where shop orders happen and where
+balances live, wires them to the endpoints above, writes a backfill script, and ends with the steps left for
+you (make a key, set `RUNWAY_KEY`, deploy, run the backfill). The prompt is built per tracker in
+`src/lib/api/agentPrompt.ts` and never contains a key.
+
 ### No backend? Import from Ships
 
 Set **Import from Ships** under Settings â†’ WPS income to a program name (like `Terra`). Every sync pulls that
