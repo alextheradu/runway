@@ -175,15 +175,6 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
         </div>
 
         <div className={styles.split}>
-          <Panel title="Spent per week" hint={`${formatCents(summary.burn30Cents, { whole: true })} last 30d`}>
-            <SpendChart weeks={overview.weeks} />
-          </Panel>
-          <Panel title="Can we afford it?">
-            <AffordCheck freeCents={summary.freeCents} trackerId={tracker.id} categories={categories} />
-          </Panel>
-        </div>
-
-        <div className={styles.split}>
           <Panel
             title="Budget"
             action={
@@ -216,6 +207,15 @@ async function Overview({ params }: { params: PageProps<"/t/[slug]">["params"] }
             ) : (
               <EmptyState title="Nothing promised" action={<NewCommitmentButton trackerId={tracker.id} categories={categories} label="Add" />} />
             )}
+          </Panel>
+        </div>
+
+        <div className={styles.split}>
+          <Panel title="Spent per week" hint={`${formatCents(summary.burn30Cents, { whole: true })} last 30d`}>
+            <SpendChart weeks={overview.weeks} />
+          </Panel>
+          <Panel title="Can we afford it?">
+            <AffordCheck freeCents={summary.freeCents} trackerId={tracker.id} categories={categories} />
           </Panel>
         </div>
       </div>
