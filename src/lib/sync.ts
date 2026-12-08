@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, syncLocks, trackers, transactions } from "./db";
 import { fetchOrganization, fetchTransactionPage, HcbError, perPage, tagLabels, type HcbTransaction } from "./hcb";
+import { linkPayments } from "./payments";
 import { ShipsError } from "./ships";
 import { syncShips } from "./shipsSync";
 
@@ -11,7 +12,7 @@ const concurrency = 4;
 const staleLockMs = 5 * 60_000;
 export const staleAfterMs = 10 * 60_000;
 
-export type SyncResult = { ok: true; added: number; projects: number } | { ok: false; error: string };
+export type SyncResult = { ok: true; added: number; projects: number; payments: number } | { ok: false; error: string };
 
 export async function syncTracker(trackerId: string): Promise<SyncResult> {
   await db.delete(syncLocks).where(
@@ -120,6 +121,12 @@ export async function syncTracker(trackerId: string): Promise<SyncResult> {
       .where(eq(transactions.trackerId, trackerId));
     const added = Math.max(0, count - before);
 
+    // A repeating commitment's charge counts as paid as soon as its payment shows up here.
+    const payments = await linkPayments(trackerId).catch((error) => {
+      console.error("[sync] payments", error);
+      return 0;
+    });
+
     let imported = 0;
     try {
       imported = (await syncShips(tracker)).added;
@@ -129,7 +136,7 @@ export async function syncTracker(trackerId: string): Promise<SyncResult> {
       await db.update(trackers).set({ syncError: message }).where(eq(trackers.id, trackerId));
       return { ok: false, error: message };
     }
-    return { ok: true, added, projects: imported };
+    return { ok: true, added, projects: imported, payments };
   } catch (error) {
     const message = error instanceof HcbError ? error.message : "Couldn't reach HCB. Try again in a minute.";
     if (!(error instanceof HcbError)) console.error("[sync]", error);

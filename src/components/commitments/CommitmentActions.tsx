@@ -2,12 +2,21 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { deleteCommitment, setCommitmentStatus, setRefunded } from "@/lib/actions/commitments";
+import {
+  deleteCommitment,
+  linkPayment,
+  setCommitmentStatus,
+  setPaymentMatching,
+  setRefunded,
+  unlinkPayment,
+} from "@/lib/actions/commitments";
+import { repeatPer } from "@/lib/colors";
 import type { CommitmentStatus } from "@/lib/db/schema";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { CommitmentForm, type CommitmentDraft } from "./CommitmentForm";
+import { PaymentsDialog, type PaymentChoices } from "./PaymentsDialog";
 import styles from "./commitments.module.css";
 
 export type Suggestion = { id: string; memo: string; date: string; amountCents: number };
@@ -18,17 +27,21 @@ export function CommitmentActions({
   categories,
   suggestion,
   refundSuggestion,
+  payments,
 }: {
   trackerId: string;
-  commitment: CommitmentDraft & { id: string; status: CommitmentStatus; refundedAt?: Date | null };
+  commitment: CommitmentDraft & { id: string; status: CommitmentStatus; refundedAt?: Date | null; matchMemo?: string | null };
   categories: { id: string; name: string }[];
   suggestion?: Suggestion;
   refundSuggestion?: Suggestion;
+  /** Repeating items only: HCB payments linked to its charges, and ones that could be. */
+  payments?: PaymentChoices;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const run = (task: () => Promise<{ error?: string } | null>) =>
@@ -58,6 +71,20 @@ export function CommitmentActions({
           <span className={styles.suggestionCta}>Link it</span>
         </button>
       )}
+      {repeating && payments?.suggestion && (
+        <button
+          type="button"
+          className={styles.suggestion}
+          disabled={pending}
+          onClick={() => run(() => linkPayment(trackerId, commitment.id, payments.suggestion!.id))}
+        >
+          <span className={styles.suggestionLead}>Charge landed?</span>
+          <span className={styles.suggestionText}>
+            {payments.suggestion.memo || "HCB charge"} · {formatCents(-payments.suggestion.amountCents)} · {payments.suggestion.date}
+          </span>
+          <span className={styles.suggestionCta}>Link it</span>
+        </button>
+      )}
       {open && !repeating && suggestion && (
         <button type="button" className={styles.suggestion} disabled={pending} onClick={() => setStatus("paid", suggestion.id)}>
           <span className={styles.suggestionLead}>Looks paid</span>
@@ -76,6 +103,11 @@ export function CommitmentActions({
         {open && !repeating && (
           <Button size="sm" disabled={pending} onClick={() => setStatus("paid")}>
             Mark paid
+          </Button>
+        )}
+        {repeating && payments && (
+          <Button size="sm" variant={open && !payments.linked.length ? undefined : "quiet"} disabled={pending} onClick={() => setPaying(true)}>
+            Payments{payments.linked.length > 0 && ` · ${payments.linked.length}`}
           </Button>
         )}
         {refundOwed && (
@@ -105,10 +137,27 @@ export function CommitmentActions({
           🗑
         </Button>
       </div>
-      {error && (
+      {error && !paying && (
         <p className={styles.error} role="alert">
           {error}
         </p>
+      )}
+
+      {repeating && payments && (
+        <PaymentsDialog
+          open={paying}
+          onClose={() => setPaying(false)}
+          title={commitment.title ?? ""}
+          chargeCents={(commitment.quantity ?? 1) * (commitment.unitCents ?? 0)}
+          per={repeatPer[commitment.repeats!]}
+          matchMemo={commitment.matchMemo ?? null}
+          payments={payments}
+          pending={pending}
+          error={error}
+          onLink={(transactionId) => run(() => linkPayment(trackerId, commitment.id, transactionId))}
+          onUnlink={(transactionId) => run(() => unlinkPayment(trackerId, transactionId))}
+          onMatching={(on) => run(() => setPaymentMatching(trackerId, commitment.id, on))}
+        />
       )}
 
       <Dialog open={editing} onClose={() => setEditing(false)} title="Edit commitment">

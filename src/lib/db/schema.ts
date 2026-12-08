@@ -147,6 +147,8 @@ export const commitments = pgTable(
     endsOn: date("ends_on"),
     notes: text("notes"),
     hcbTransactionId: text("hcb_transaction_id"),
+    /** Repeating only: memo of the HCB payment last linked by hand. Sync links later payments that look the same. */
+    matchMemo: text("match_memo"),
     refundCents: bigint("refund_cents", { mode: "number" }),
     refundedAt: timestamp("refunded_at", { withTimezone: true }),
     refundTransactionId: text("refund_transaction_id"),
@@ -180,6 +182,8 @@ export const transactions = pgTable(
     refundCents: bigint("refund_cents", { mode: "number" }),
     /** Outgoing only: the incoming transaction that refunded it. The pair nets out and shows as one row. */
     refundTransactionId: text("refund_transaction_id"),
+    /** Outgoing only: the repeating commitment this paid one charge of. */
+    commitmentId: uuid("commitment_id").references(() => commitments.id, { onDelete: "set null" }),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

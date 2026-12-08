@@ -55,6 +55,7 @@ async function Commitments({ params, searchParams }: PageProps<"/t/[slug]/commit
       categories={overview.categoryList}
       suggestions={overview.suggestions}
       refundSuggestions={overview.refundSuggestions}
+      payments={overview.payments}
       today={today}
       programEnd={tracker.endsOn}
     />

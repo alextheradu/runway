@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-o
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { isAdmin, requireUser } from "./auth/session";
+import { withPayments } from "./budget";
 import {
   categories,
   commitments,
@@ -60,7 +61,7 @@ export async function requireTrackerAccess(trackerId: string, options: { owner?:
 }
 
 export const loadBudgetData = cache(async (trackerId: string) => {
-  const [categoryList, ruleList, commitmentList, transactionList] = await Promise.all([
+  const [categoryList, ruleList, commitmentRows, transactionList] = await Promise.all([
     db
       .select()
       .from(categories)
@@ -78,7 +79,7 @@ export const loadBudgetData = cache(async (trackerId: string) => {
       .where(eq(transactions.trackerId, trackerId))
       .orderBy(desc(transactions.date), desc(transactions.id)),
   ]);
-  return { categoryList, ruleList, commitmentList, transactionList };
+  return { categoryList, ruleList, commitmentList: withPayments(commitmentRows, transactionList), transactionList };
 });
 
 export async function listMembers(trackerId: string) {

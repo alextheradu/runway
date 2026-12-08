@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   categorize,
+  chargeFor,
   chargesLeft,
   commitmentHeld,
+  currentCharge,
   isLive,
+  matchPayments,
   nextCharge,
+  paymentOptions,
+  withPayments,
   nthCharge,
   rollupCategories,
   suggestPayments,
@@ -378,5 +383,108 @@ describe("weeklySpend", () => {
       { weekStart: "2026-11-16", outCents: 0, inCents: 700 },
       { weekStart: "2026-11-23", outCents: 500, inCents: 0 },
     ]);
+  });
+});
+
+describe("payments on repeating commitments", () => {
+  const memo = "Transfer from contd to HQ Claude Clearinghouse";
+  const seat = (overrides: Partial<BudgetCommitment> = {}) =>
+    commitment({ id: "seat", repeats: "monthly", unitCents: 12_500, dueOn: "2026-11-10", ...overrides });
+  const pay = (date: string, overrides: Partial<BudgetTransaction> = {}) =>
+    txn({ amountCents: -12_500, memo, date, commitmentId: "seat", ...overrides });
+  const paid = (item: BudgetCommitment, ...payments: BudgetTransaction[]) => withPayments([item], payments)[0];
+
+  it("gives a payment to the nearest charge, early or late", () => {
+    expect(chargeFor(seat(), "2026-12-08")).toBe("2026-12-10");
+    expect(chargeFor(seat(), "2026-12-10")).toBe("2026-12-10");
+    expect(chargeFor(seat(), "2026-12-24")).toBe("2026-12-10");
+    expect(chargeFor(seat(), "2026-12-27")).toBe("2027-01-10");
+    expect(chargeFor(seat(), "2026-10-01")).toBe("2026-11-10");
+    expect(chargeFor(commitment({}), "2026-12-08")).toBeNull();
+  });
+
+  it("stops holding a charge once its payment lands early", () => {
+    const item = seat({ endsOn: "2027-01-31" });
+    expect(commitmentHeld(item, "2026-12-07")).toBe(25_000);
+    const early = paid(item, pay("2026-12-07"));
+    expect(early.paidCharges).toEqual(["2026-12-10"]);
+    expect(chargesLeft(early, "2026-12-07")).toBe(1);
+    expect(commitmentHeld(early, "2026-12-07")).toBe(12_500);
+    expect(nextCharge(early, "2026-12-07")).toBe("2027-01-10");
+    expect(currentCharge(early, "2026-12-07")).toEqual({ on: "2026-12-10", paid: true });
+  });
+
+  it("keeps holding a charge that came due but hasn't landed", () => {
+    const item = paid(seat({ endsOn: "2027-01-31" }), pay("2026-11-10"));
+    expect(currentCharge(item, "2026-12-12")).toEqual({ on: "2026-12-10", paid: false });
+    expect(commitmentHeld(item, "2026-12-12")).toBe(25_000);
+    const landed = paid(seat({ endsOn: "2027-01-31" }), pay("2026-11-10"), pay("2026-12-13"));
+    expect(currentCharge(landed, "2026-12-13")).toEqual({ on: "2026-12-10", paid: true });
+    expect(commitmentHeld(landed, "2026-12-13")).toBe(12_500);
+  });
+
+  it("stays live until the last charge lands", () => {
+    const item = paid(seat({ endsOn: "2026-12-31" }), pay("2026-11-10"));
+    expect(isLive(item, "2027-01-02")).toBe(true);
+    expect(commitmentHeld(item, "2027-01-02")).toBe(12_500);
+    expect(isLive(paid(item, pay("2026-11-10"), pay("2026-12-11")), "2027-01-02")).toBe(false);
+  });
+
+  it("leaves items without linked payments alone", () => {
+    const item = paid(seat({ endsOn: "2027-01-31" }));
+    expect(currentCharge(item, "2026-12-12")).toBeNull();
+    expect(commitmentHeld(item, "2026-12-12")).toBe(12_500);
+    // The charge before the first linked payment isn't chased either.
+    expect(commitmentHeld(paid(seat({ endsOn: "2027-01-31" }), pay("2026-12-12")), "2026-12-12")).toBe(12_500);
+  });
+
+  it("holds the next unpaid charge when there's no end", () => {
+    expect(commitmentHeld(paid(seat(), pay("2026-12-07")), "2026-12-07")).toBe(12_500);
+    expect(commitmentHeld(paid(seat(), pay("2026-11-10")), "2026-12-12")).toBe(25_000);
+  });
+
+  it("links later payments with the same memo and amount, one per charge", () => {
+    const item = seat({ matchMemo: memo });
+    const first = pay("2026-11-10", { id: "nov" });
+    const december = pay("2026-12-09", { id: "dec", commitmentId: null, memo: `  ${memo.toUpperCase()} ` });
+    const twin = pay("2026-12-09", { id: "twin", commitmentId: null });
+    const other = pay("2026-12-09", { id: "other", commitmentId: null, amountCents: -800 });
+    const elsewhere = pay("2026-12-09", { id: "elsewhere", commitmentId: null, memo: "Figma" });
+    const old = pay("2026-09-01", { id: "old", commitmentId: null });
+    expect(matchPayments([item], [first, december, twin, other, elsewhere, old])).toEqual([
+      { transactionId: "dec", commitmentId: "seat" },
+    ]);
+    // A second seat with the same memo takes the twin.
+    const second = seat({ id: "seat-2", matchMemo: memo, createdAt: new Date("2026-11-02T12:00:00Z") });
+    expect(matchPayments([item, second], [first, december, twin])).toEqual([
+      { transactionId: "dec", commitmentId: "seat" },
+      { transactionId: "twin", commitmentId: "seat-2" },
+    ]);
+  });
+
+  it("doesn't match on its own until a payment was linked by hand, or once stopped", () => {
+    const december = pay("2026-12-09", { commitmentId: null });
+    expect(matchPayments([seat()], [december])).toEqual([]);
+    expect(matchPayments([seat({ matchMemo: memo, status: "cancelled" })], [december])).toEqual([]);
+    const oneOff = commitment({ hcbTransactionId: december.id, unitCents: 12_500 });
+    expect(matchPayments([seat({ matchMemo: memo }), oneOff], [december])).toEqual([]);
+  });
+
+  it("offers the charge that just landed, exact amount first", () => {
+    const item = seat();
+    const coffee = pay("2026-12-09", { id: "coffee", commitmentId: null, amountCents: -450, memo: "Coffee" });
+    const december = pay("2026-12-08", { id: "dec", commitmentId: null });
+    const november = pay("2026-11-10", { id: "nov" });
+    const options = paymentOptions([item], [coffee, december, november], "2026-12-09").get("seat")!;
+    expect(options.linked).toEqual([{ payment: november, charge: "2026-11-10" }]);
+    expect(options.candidates.map((item) => item.id)).toEqual(["dec", "coffee"]);
+    expect(options.suggestion?.id).toBe("dec");
+    const stale = paymentOptions([item], [pay("2026-10-20", { id: "stale", commitmentId: null })], "2026-12-09").get("seat")!;
+    expect(stale.suggestion).toBeUndefined();
+  });
+
+  it("keeps a linked payment out of one-off suggestions", () => {
+    const oneOff = commitment({ id: "one", unitCents: 12_500, createdAt: new Date("2026-11-01T12:00:00Z") });
+    expect(suggestPayments([oneOff, seat()], [pay("2026-11-10")]).size).toBe(0);
   });
 });

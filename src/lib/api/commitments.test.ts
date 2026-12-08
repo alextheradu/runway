@@ -38,12 +38,15 @@ test("assigns API shop orders to the Shop budget line and backfills existing ord
     { trackerId: contd.id, name: "shop", allocatedCents: 20_000 },
     { trackerId: contd.id, name: "Shipping" },
   ]).returning();
-  await db.insert(commitments).values([
-    { trackerId: contd.id, externalId: "old", createdByEmail: "api", kind: "shop", title: "Old order", unitCents: 500 },
-    { trackerId: contd.id, externalId: "assigned", createdByEmail: "api", kind: "shop", title: "Assigned order", unitCents: 1200, categoryId: shipping.id },
-    { trackerId: legacyTracker.id, externalId: "legacy", createdByEmail: "api", kind: "shop", title: "Legacy order", unitCents: 2500 },
-    { trackerId: contd.id, kind: "shop", title: "Manual order", unitCents: 300 },
-  ]);
+  // Raw SQL here too: commitments gained columns in migrations after the backfill.
+  await pg.query(
+    `INSERT INTO commitments (tracker_id, external_id, created_by_email, kind, title, unit_cents, category_id) VALUES
+      ($1, 'old', 'api', 'shop', 'Old order', 500, NULL),
+      ($1, 'assigned', 'api', 'shop', 'Assigned order', 1200, $2),
+      ($3, 'legacy', 'api', 'shop', 'Legacy order', 2500, NULL),
+      ($1, NULL, NULL, 'shop', 'Manual order', 300, NULL)`,
+    [contd.id, shipping.id, legacyTracker.id],
+  );
   for (const migration of migrations.slice(backfill)) {
     for (const statement of migration.sql) await pg.exec(statement);
   }

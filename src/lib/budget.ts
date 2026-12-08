@@ -27,6 +27,10 @@ export type BudgetCommitment = {
   refundCents?: number | null;
   refundedAt?: Date | null;
   refundTransactionId?: string | null;
+  /** Repeating only: memo of the payment last linked by hand, which later payments are matched against. */
+  matchMemo?: string | null;
+  /** Repeating only: charge dates a linked HCB payment covers. Filled in by `withPayments`. */
+  paidCharges?: string[];
 };
 
 export type BudgetTransaction = {
@@ -38,6 +42,8 @@ export type BudgetTransaction = {
   categoryId: string | null;
   refundCents?: number | null;
   refundTransactionId?: string | null;
+  /** Outgoing only: the repeating commitment this paid one charge of. */
+  commitmentId?: string | null;
 };
 
 export type BudgetRule = { categoryId: string; field: "memo" | "type"; pattern: string };
@@ -93,16 +99,19 @@ function chargeEnd(commitment: BudgetCommitment, programEnd: string | null) {
   return ends.length ? ends.sort()[0] : null;
 }
 
-/** The next charge on or after today, or null when the item has run out. */
+/** The next charge on or after today that isn't paid yet, or null when the item has run out. */
 export function nextCharge(commitment: BudgetCommitment, today: string, programEnd: string | null = null) {
   if (!commitment.repeats) return commitment.dueOn ?? null;
   const start = chargeStart(commitment);
-  const next = nthCharge(start, commitment.repeats, firstChargeIndex(start, commitment.repeats, today));
+  const paid = new Set(commitment.paidCharges);
+  let index = firstChargeIndex(start, commitment.repeats, today);
+  while (paid.has(nthCharge(start, commitment.repeats, index))) index++;
+  const next = nthCharge(start, commitment.repeats, index);
   const end = chargeEnd(commitment, programEnd);
   return end && next > end ? null : next;
 }
 
-/** Charges still to come, today included. `null` means it never ends. */
+/** Unpaid charges still to come, today included. `null` means it never ends. */
 export function chargesLeft(commitment: BudgetCommitment, today: string, programEnd: string | null = null) {
   if (!commitment.repeats) return isOpen(commitment) ? 1 : 0;
   const end = chargeEnd(commitment, programEnd);
@@ -110,24 +119,88 @@ export function chargesLeft(commitment: BudgetCommitment, today: string, program
   const start = chargeStart(commitment);
   const first = firstChargeIndex(start, commitment.repeats, today);
   if (nthCharge(start, commitment.repeats, first) > end) return 0;
-  return firstChargeIndex(start, commitment.repeats, addDays(end, 1)) - first;
+  const paidAhead = new Set(commitment.paidCharges?.filter((charge) => charge >= today && charge <= end)).size;
+  return Math.max(0, firstChargeIndex(start, commitment.repeats, addDays(end, 1)) - first - paidAhead);
+}
+
+/**
+ * The charge a payment made on `dateIso` covers: whichever charge date is nearest (the earlier one
+ * on a tie), since real charges land a little early or late.
+ */
+export function chargeFor(commitment: Pick<BudgetCommitment, "repeats" | "dueOn" | "createdAt">, dateIso: string) {
+  if (!commitment.repeats) return null;
+  const start = chargeStart(commitment);
+  const index = firstChargeIndex(start, commitment.repeats, dateIso);
+  const after = nthCharge(start, commitment.repeats, index);
+  if (index === 0) return after;
+  const before = nthCharge(start, commitment.repeats, index - 1);
+  return daysBetween(before, dateIso) <= daysBetween(dateIso, after) ? before : after;
+}
+
+/** Fill in `paidCharges` on repeating items from the HCB payments linked to them. */
+export function withPayments<T extends BudgetCommitment>(commitments: T[], transactions: BudgetTransaction[]) {
+  const byId = new Map(commitments.map((item) => [item.id, item]));
+  const paid = new Map<string, Set<string>>();
+  for (const txn of transactions) {
+    const commitment = txn.commitmentId && txn.amountCents < 0 ? byId.get(txn.commitmentId) : undefined;
+    const charge = commitment && chargeFor(commitment, txn.date);
+    if (!commitment || !charge) continue;
+    if (!paid.has(commitment.id)) paid.set(commitment.id, new Set());
+    paid.get(commitment.id)!.add(charge);
+  }
+  return commitments.map((item) => ({ ...item, paidCharges: [...(paid.get(item.id) ?? [])].sort() }));
+}
+
+/**
+ * Where the charge that matters right now stands, for repeating items with payments linked: the
+ * upcoming charge if it's already paid, else the latest one that has come due. Charges from before
+ * the first linked payment aren't tracked.
+ */
+export function currentCharge(
+  commitment: BudgetCommitment,
+  today: string,
+  programEnd: string | null = null,
+): { on: string; paid: boolean } | null {
+  const paid = commitment.paidCharges;
+  if (!commitment.repeats || !paid?.length) return null;
+  const start = chargeStart(commitment);
+  const end = chargeEnd(commitment, programEnd);
+  const index = firstChargeIndex(start, commitment.repeats, today);
+  const upcoming = nthCharge(start, commitment.repeats, index);
+  if (paid.includes(upcoming) && !(end && upcoming > end)) return { on: upcoming, paid: true };
+  if (index === 0) return null;
+  const latest = nthCharge(start, commitment.repeats, index - 1);
+  if (end && latest > end) return null;
+  if (paid.includes(latest)) return { on: latest, paid: true };
+  return latest > paid.reduce((first, charge) => (charge < first ? charge : first)) ? { on: latest, paid: false } : null;
+}
+
+/** A charge that has come due without its payment showing up on HCB yet. */
+export function overdueCharge(commitment: BudgetCommitment, today: string, programEnd: string | null = null) {
+  if (!isOpen(commitment)) return null;
+  const current = currentCharge(commitment, today, programEnd);
+  return current && !current.paid ? current.on : null;
 }
 
 /**
  * Money this item still holds back. One-off items hold their full total until paid. Repeating
- * items hold every charge left through their end date (or the program end); with no end at all
- * they hold just the next charge.
+ * items hold every unpaid charge left through their end date (or the program end); with no end at
+ * all they hold just the next charge. A charge that's due but hasn't hit HCB yet stays held.
  */
 export function commitmentHeld(commitment: BudgetCommitment, today: string, programEnd: string | null = null) {
   if (!isOpen(commitment)) return 0;
   if (!commitment.repeats) return commitmentTotal(commitment);
   const left = chargesLeft(commitment, today, programEnd);
-  return commitmentTotal(commitment) * (left ?? 1);
+  const overdue = overdueCharge(commitment, today, programEnd) ? 1 : 0;
+  return commitmentTotal(commitment) * ((left ?? 1) + overdue);
 }
 
 /** Still something to act on: open, and (for repeating items) not past its last charge. */
 export const isLive = (commitment: BudgetCommitment, today: string, programEnd: string | null = null) =>
-  isOpen(commitment) && (!commitment.repeats || nextCharge(commitment, today, programEnd) !== null);
+  isOpen(commitment) &&
+  (!commitment.repeats ||
+    nextCharge(commitment, today, programEnd) !== null ||
+    overdueCharge(commitment, today, programEnd) !== null);
 
 /** Paid, with money still to come back. (Before it's paid the refund isn't owed yet.) */
 export const refundDue = (commitment: Pick<BudgetCommitment, "status" | "refundCents" | "refundedAt" | "repeats">) =>
@@ -329,8 +402,89 @@ export function rollupCategories(
   return ordered;
 }
 
+const sameMemo = (memo: string) => memo.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** Outgoing transactions already spoken for as the payment of some commitment. */
+const takenPayments = (commitments: BudgetCommitment[], transactions: BudgetTransaction[]) =>
+  new Set<string>([
+    ...commitments.map((item) => item.hcbTransactionId).filter((id): id is string => !!id),
+    ...transactions.filter((txn) => txn.commitmentId).map((txn) => txn.id),
+  ]);
+
+/**
+ * Payments that can be linked to a repeating item without asking: the same memo as the payment
+ * linked by hand, exactly one charge's amount, and nearest to a charge nothing has paid yet.
+ */
+export function matchPayments(commitments: BudgetCommitment[], transactions: BudgetTransaction[]) {
+  const taken = takenPayments(commitments, transactions);
+  const matches: { transactionId: string; commitmentId: string }[] = [];
+  const oldestFirst = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+
+  for (const commitment of [...withPayments(commitments, transactions)].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const memo = sameMemo(commitment.matchMemo ?? "");
+    if (!commitment.repeats || !isOpen(commitment) || !memo) continue;
+    const paid = new Set(commitment.paidCharges);
+    const since = addDays(chargeStart(commitment), -3);
+    for (const txn of oldestFirst) {
+      if (txn.amountCents !== -commitmentTotal(commitment) || txn.date < since || taken.has(txn.id)) continue;
+      if (sameMemo(txn.memo) !== memo) continue;
+      const charge = chargeFor(commitment, txn.date)!;
+      if (paid.has(charge) || (commitment.endsOn && charge > commitment.endsOn)) continue;
+      paid.add(charge);
+      taken.add(txn.id);
+      matches.push({ transactionId: txn.id, commitmentId: commitment.id });
+    }
+  }
+  return matches;
+}
+
+export type PaymentOptions<T> = {
+  /** Payments linked to the item, newest first, with the charge each one covers. */
+  linked: { payment: T; charge: string }[];
+  /** Outgoing transactions that could be linked next: exact amount first, then newest. */
+  candidates: T[];
+  /** A candidate that looks like the current charge, for a one-click link. */
+  suggestion?: T;
+};
+
+/** What the Payments dialog of each repeating item offers. Expects transactions newest first. */
+export function paymentOptions<T extends BudgetTransaction>(
+  commitments: BudgetCommitment[],
+  transactions: T[],
+  today: string,
+  limit = 10,
+) {
+  const taken = takenPayments(commitments, transactions);
+  const free = transactions.filter((txn) => txn.amountCents < 0 && !taken.has(txn.id));
+  const options = new Map<string, PaymentOptions<T>>();
+
+  for (const commitment of commitments) {
+    if (!commitment.repeats) continue;
+    const total = commitmentTotal(commitment);
+    const memo = sameMemo(commitment.matchMemo ?? "");
+    const rank = (txn: T) => Number(txn.amountCents === -total) * 2 + Number(!!memo && sameMemo(txn.memo) === memo);
+    const linked = transactions
+      .filter((txn) => txn.commitmentId === commitment.id && txn.amountCents < 0)
+      .map((payment) => ({ payment, charge: chargeFor(commitment, payment.date)! }));
+    const candidates = [...free].sort((a, b) => rank(b) - rank(a)).slice(0, limit);
+
+    const start = chargeStart(commitment);
+    const index = firstChargeIndex(start, commitment.repeats, today);
+    const current = new Set([index, index - 1].filter((n) => n >= 0).map((n) => nthCharge(start, commitment.repeats!, n)));
+    const paid = new Set(linked.map((item) => item.charge));
+    const suggestion = isOpen(commitment)
+      ? candidates.find((txn) => {
+          const charge = chargeFor(commitment, txn.date)!;
+          return txn.amountCents === -total && current.has(charge) && !paid.has(charge) && Math.abs(daysBetween(charge, txn.date)) <= 5;
+        })
+      : undefined;
+    options.set(commitment.id, { linked, candidates, suggestion });
+  }
+  return options;
+}
+
 export function suggestPayments(commitments: BudgetCommitment[], transactions: BudgetTransaction[]) {
-  const linked = new Set(commitments.map((item) => item.hcbTransactionId).filter(Boolean));
+  const linked = takenPayments(commitments, transactions);
   const used = new Set<string>();
   const suggestions = new Map<string, BudgetTransaction>();
   const oldestFirst = [...transactions].sort((a, b) => a.date.localeCompare(b.date));

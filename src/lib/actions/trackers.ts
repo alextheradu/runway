@@ -95,7 +95,11 @@ export async function syncNow(trackerId: string): Promise<ActionState> {
   const result = await syncTracker(trackerId);
   revalidatePath(`/t/${tracker.slug}`, "layout");
   if (!result.ok) return failed(result.error);
-  const news = [result.added && `+${result.added} new`, result.projects && `+${result.projects} ships`].filter(Boolean);
+  const news = [
+    result.added && `+${result.added} new`,
+    result.projects && `+${result.projects} ships`,
+    result.payments && `${result.payments} charge${result.payments === 1 ? "" : "s"} marked paid`,
+  ].filter(Boolean);
   return done(news.length ? news.join(" · ") : "Up to date");
 }
 

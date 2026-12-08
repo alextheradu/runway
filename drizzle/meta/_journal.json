@@ -50,6 +50,13 @@
       "when": 1795835033157,
       "tag": "0006_project_slack_avatars",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796688253500,
+      "tag": "0007_commitment_payments",
+      "breakpoints": true
     }
   ]
 }

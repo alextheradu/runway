@@ -1,8 +1,9 @@
 "use server";
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { commitmentKind, commitmentRepeat, commitments, commitmentStatus, db, transactions, type CommitmentStatus } from "../db";
+import { linkPayments } from "../payments";
 import { categoryBelongs, requireTrackerAccess } from "../trackers";
 import { done, failed, isoDate, money, oneOf, optionalText, text, wholeNumber, type ActionState } from "./form";
 
@@ -66,10 +67,24 @@ export async function saveCommitment(_: ActionState, formData: FormData): Promis
     // A repeating item has no single "paid" moment, so one that turns repeating goes back to open.
     if (rest.repeats && nextStatus === "paid") nextStatus = "committed";
     const refundCleared = rest.refundCents === null ? { refundedAt: null, refundTransactionId: null } : {};
+    // Linked payments belong to charges, which only a repeating item has.
+    const paymentsCleared = rest.repeats ? {} : { matchMemo: null };
     await db
       .update(commitments)
-      .set({ ...rest, ...refundCleared, status: nextStatus, ...(nextStatus !== existing.status ? { closedAt: null, hcbTransactionId: null } : {}) })
+      .set({
+        ...rest,
+        ...refundCleared,
+        ...paymentsCleared,
+        status: nextStatus,
+        ...(nextStatus !== existing.status ? { closedAt: null, hcbTransactionId: null } : {}),
+      })
       .where(and(eq(commitments.id, id), eq(commitments.trackerId, tracker.id)));
+    if (!rest.repeats) {
+      await db
+        .update(transactions)
+        .set({ commitmentId: null })
+        .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.commitmentId, id)));
+    }
   } else {
     await db.insert(commitments).values({ ...parsed.values, trackerId: tracker.id, createdByEmail: user.email });
   }
@@ -94,10 +109,11 @@ export async function setCommitmentStatus(
   }
   if (hcbTransactionId) {
     const [txn] = await db
-      .select({ id: transactions.id })
+      .select({ id: transactions.id, commitmentId: transactions.commitmentId })
       .from(transactions)
       .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, hcbTransactionId)));
     if (!txn) return failed("That HCB transaction isn't in this tracker.");
+    if (txn.commitmentId) return failed("That transaction already pays for a repeating item.");
   }
   const closed = status === "paid" || status === "cancelled";
   await db
@@ -108,6 +124,88 @@ export async function setCommitmentStatus(
       hcbTransactionId: status === "paid" ? (hcbTransactionId ?? null) : null,
     })
     .where(and(eq(commitments.id, commitmentId), eq(commitments.trackerId, tracker.id)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done();
+}
+
+/**
+ * Say an HCB transaction paid one charge of a repeating item. The item remembers its memo, so
+ * later payments that look the same link themselves when they land.
+ */
+export async function linkPayment(trackerId: string, commitmentId: string, transactionId: string): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  const [commitment] = await db
+    .select({ id: commitments.id, repeats: commitments.repeats })
+    .from(commitments)
+    .where(and(eq(commitments.id, commitmentId), eq(commitments.trackerId, tracker.id)));
+  if (!commitment) return failed("That item is gone. Refresh the page.");
+  if (!commitment.repeats) return failed("Only repeating items collect payments. Use Mark paid for this one.");
+  const [txn] = await db
+    .select({ amountCents: transactions.amountCents, memo: transactions.memo, commitmentId: transactions.commitmentId })
+    .from(transactions)
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  if (!txn) return failed("That HCB transaction isn't in this tracker.");
+  if (txn.amountCents >= 0) return failed("Pick money that went out.");
+  const [paidElsewhere] = await db
+    .select({ id: commitments.id })
+    .from(commitments)
+    .where(and(eq(commitments.trackerId, tracker.id), eq(commitments.hcbTransactionId, transactionId)));
+  if (paidElsewhere || (txn.commitmentId && txn.commitmentId !== commitmentId))
+    return failed("That transaction already pays for something else.");
+
+  await db
+    .update(transactions)
+    .set({ commitmentId })
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  await db
+    .update(commitments)
+    .set({ matchMemo: txn.memo.trim() || null })
+    .where(and(eq(commitments.id, commitmentId), eq(commitments.trackerId, tracker.id)));
+  // Catch up on payments that already landed and look the same.
+  const more = await linkPayments(tracker.id);
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done(more ? `Linked, plus ${more} more that match.` : "Linked.");
+}
+
+/** Take a payment off its repeating item. Matching stops too, or the next sync would link it right back. */
+export async function unlinkPayment(trackerId: string, transactionId: string): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  const [txn] = await db
+    .select({ commitmentId: transactions.commitmentId })
+    .from(transactions)
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  if (!txn?.commitmentId) return failed("That payment isn't linked anymore. Refresh the page.");
+  await db
+    .update(transactions)
+    .set({ commitmentId: null })
+    .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.id, transactionId)));
+  await db
+    .update(commitments)
+    .set({ matchMemo: null })
+    .where(and(eq(commitments.id, txn.commitmentId), eq(commitments.trackerId, tracker.id)));
+  revalidatePath(`/t/${tracker.slug}`, "layout");
+  return done("Unlinked.");
+}
+
+/** Turn matching on sync on (learned from the newest linked payment) or off for a repeating item. */
+export async function setPaymentMatching(trackerId: string, commitmentId: string, on: boolean): Promise<ActionState> {
+  const { tracker } = await requireTrackerAccess(trackerId);
+  let matchMemo: string | null = null;
+  if (on) {
+    const [latest] = await db
+      .select({ memo: transactions.memo })
+      .from(transactions)
+      .where(and(eq(transactions.trackerId, tracker.id), eq(transactions.commitmentId, commitmentId), ne(transactions.memo, "")))
+      .orderBy(desc(transactions.date))
+      .limit(1);
+    if (!latest) return failed("Link a payment first, so there's something to match.");
+    matchMemo = latest.memo.trim();
+  }
+  await db
+    .update(commitments)
+    .set({ matchMemo })
+    .where(and(eq(commitments.id, commitmentId), eq(commitments.trackerId, tracker.id), isNotNull(commitments.repeats)));
+  if (on) await linkPayments(tracker.id);
   revalidatePath(`/t/${tracker.slug}`, "layout");
   return done();
 }

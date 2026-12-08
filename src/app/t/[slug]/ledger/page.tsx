@@ -47,6 +47,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
   const onCommitment = new Set(
     overview.commitmentList.filter((item) => item.refundCents && item.hcbTransactionId).map((item) => item.hcbTransactionId),
   );
+  const paysFor = new Map(overview.commitmentList.filter((item) => item.repeats).map((item) => [item.id, item.title]));
   const deposit = (txn: { id: string; memo: string; date: string; amountCents: number }): Deposit => ({
     id: txn.id,
     memo: txn.memo,
@@ -142,6 +143,7 @@ async function Ledger({ params, searchParams }: PageProps<"/t/[slug]/ledger">) {
                       {txn.pending && <Chip tone="warn" dashed>Pending</Chip>}
                       {txn.type && <span>{txn.type.replaceAll("_", " ")}</span>}
                       {txn.userName && <span>· {txn.userName}</span>}
+                      {txn.commitmentId && paysFor.has(txn.commitmentId) && <span>· pays {paysFor.get(txn.commitmentId)}</span>}
                       {txn.amountCents < 0 &&
                         (onCommitment.has(txn.id) ? (
                           <span>· refund tracked on its commitment</span>
